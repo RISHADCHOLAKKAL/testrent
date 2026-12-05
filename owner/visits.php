@@ -1,0 +1,76 @@
+<?php
+require_once __DIR__ . '/../config/config.php';
+$user = require_role('owner');
+$pdo = getDB();
+$uid = (int)$user['id'];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    require_csrf();
+    $vid = (int)($_POST['visit_id'] ?? 0);
+    $status = $_POST['status'] ?? '';
+
+    $chk = $pdo->prepare('SELECT pv.*, p.owner_id, p.title, p.lifecycle_status FROM property_visits pv JOIN properties p ON p.id = pv.property_id WHERE pv.id = ? AND p.owner_id = ?');
+    $chk->execute([$vid, $uid]);
+    $visit = $chk->fetch();
+
+    if ($visit && in_array($status, ['approved', 'rejected', 'completed', 'rescheduled'], true)) {
+        if ($status === 'approved') {
+            $ov = $pdo->prepare("SELECT id FROM property_visits WHERE property_id = ? AND visit_date = ? AND time_slot = ? AND status = 'approved' AND id != ?");
+            $ov->execute([$visit['property_id'], $visit['visit_date'], $visit['time_slot'], $vid]);
+            if ($ov->fetch()) {
+                flash_set('danger', 'Another visit is already approved for that exact date and slot.');
+                redirect('owner/visits.php');
+            }
+            if ($visit['lifecycle_status'] === 'AVAILABLE') {
+                $pdo->prepare("UPDATE properties SET lifecycle_status = 'VISIT_SCHEDULED' WHERE id = ?")->execute([$visit['property_id']]);
+                $pdo->prepare("INSERT INTO property_status_history (property_id, old_status, new_status, changed_by, reason) VALUES (?, 'AVAILABLE', 'VISIT_SCHEDULED', ?, 'Visit approved')")->execute([$visit['property_id'], $uid]);
+            }
+        }
+        $pdo->prepare('UPDATE property_visits SET status = ?, owner_notes = ? WHERE id = ?')->execute([$status, trim($_POST['owner_notes'] ?? ''), $vid]);
+        add_notification($pdo, (int)$visit['tenant_id'], 'visit', 'Visit ' . ucfirst($status), 'Your visit for ' . $visit['title'] . ' on ' . $visit['visit_date'] . ' was ' . $status, 'tenant/visits.php');
+        flash_set('success', 'Visit status updated to ' . $status);
+    }
+    redirect('owner/visits.php');
+}
+
+$stmt = $pdo->prepare('SELECT pv.*, p.title AS property_title, u.full_name AS tenant_name, u.mobile AS tenant_mobile FROM property_visits pv JOIN properties p ON p.id = pv.property_id JOIN users u ON u.id = pv.tenant_id WHERE p.owner_id = ? ORDER BY pv.visit_date DESC');
+$stmt->execute([$uid]);
+$list = $stmt->fetchAll();
+
+$dashSection = 'owner';
+$activeMenu = 'visits';
+$pageTitle = 'Visit Requests – Smart Home';
+require_once ROOT_PATH . '/includes/header.php';
+?>
+<div class="dash-layout">
+  <?php require_once ROOT_PATH . '/includes/dashboard_sidebar.php'; ?>
+  <main class="dash-main">
+    <h2 style="margin-top:0;">Property Visit Requests</h2>
+    <div class="card table-wrap">
+      <table class="data-table">
+        <thead><tr><th>Property</th><th>Visitor</th><th>Date &amp; Slot</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody>
+          <?php foreach ($list as $v): ?>
+            <tr>
+              <td><?= e($v['property_title']) ?></td>
+              <td><?= e($v['tenant_name']) ?><br><small><?= e($v['visitor_notes']) ?></small></td>
+              <td><?= e($v['visit_date']) ?><br><small><?= e($v['time_slot']) ?></small></td>
+              <td><span class="badge badge-info"><?= e($v['status']) ?></span></td>
+              <td>
+                <form method="POST" style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <?= csrf_field() ?>
+                  <input type="hidden" name="visit_id" value="<?= (int)$v['id'] ?>">
+                  <button name="status" value="approved" class="btn btn-success btn-sm">Approve</button>
+                  <button name="status" value="rejected" class="btn btn-danger btn-sm">Reject</button>
+                  <button name="status" value="completed" class="btn btn-outline btn-sm">Completed</button>
+                </form>
+              </td>
+            </tr>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+  </main>
+</div>
+<?php require_once ROOT_PATH . '/includes/footer.php'; ?>
+

@@ -1,0 +1,291 @@
+<?php
+require_once __DIR__ . '/../config/config.php';
+require_once ROOT_PATH . '/classes/MLClient.php';
+
+$pdo = getDB();
+$id = (int)($_GET['id'] ?? 0);
+$user = current_user();
+
+$stmt = $pdo->prepare('
+    SELECT p.*, u.full_name AS owner_name, u.is_verified_owner, u.last_active_at AS owner_last_active
+    FROM properties p
+    JOIN users u ON u.id = p.owner_id
+    WHERE p.id = ? LIMIT 1
+');
+$stmt->execute([$id]);
+$prop = $stmt->fetch();
+
+if (!$prop) {
+    flash_set('danger', 'Property not found.');
+    redirect('public/browse.php');
+}
+
+// Handle Report Listing or Rental Interest
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    require_login();
+    require_csrf();
+    $act = $_POST['action'] ?? '';
+    if ($act === 'report_property') {
+        $reason = $_POST['reason'] ?? 'Other';
+        $details = trim($_POST['details'] ?? '');
+        $pdo->prepare('INSERT INTO property_reports (property_id, reported_by, reason, details) VALUES (?, ?, ?, ?)')
+            ->execute([$id, $user['id'], $reason, $details]);
+        flash_set('warning', 'Thank you. Your report has been submitted to administrators for review.');
+        redirect('public/property_details.php?id=' . $id);
+    }
+}
+
+// Log view
+$pdo->prepare('UPDATE properties SET views_count = views_count + 1 WHERE id = ?')->execute([$id]);
+$pdo->prepare('INSERT INTO property_views (property_id, user_id, ip_address) VALUES (?, ?, ?)')->execute([$id, $user['id'] ?? null, get_client_ip()]);
+
+$images = $pdo->prepare('SELECT * FROM property_images WHERE property_id = ? ORDER BY is_primary DESC, id ASC');
+$images->execute([$id]);
+$imgList = $images->fetchAll();
+
+$amenities = $pdo->prepare('SELECT a.* FROM amenities a JOIN property_amenities pa ON pa.amenity_id = a.id WHERE pa.property_id = ?');
+$amenities->execute([$id]);
+$amenityList = $amenities->fetchAll();
+
+$locStmt = $pdo->prepare('SELECT * FROM locality_information WHERE district = ? AND locality = ? LIMIT 1');
+$locStmt->execute([$prop['district'], $prop['locality']]);
+$locInfo = $locStmt->fetch();
+
+$rentHistStmt = $pdo->prepare('SELECT * FROM rent_increase_history WHERE property_id = ? ORDER BY effective_date DESC');
+$rentHistStmt->execute([$id]);
+$rentHistory = $rentHistStmt->fetchAll();
+
+$fairRent = MLClient::predictFairRent($pdo, [
+    'district'          => $prop['district'],
+    'locality'          => $prop['locality'],
+    'property_type'     => $prop['property_type'],
+    'bedrooms'          => (int)$prop['bedrooms'],
+    'bathrooms'         => (int)$prop['bathrooms'],
+    'built_up_area'     => (int)$prop['built_up_area'],
+    'furnishing_status' => $prop['furnishing_status'],
+    'parking'           => $prop['parking_availability'],
+    'water_source'      => $prop['water_source'],
+    'amenities_count'   => count($amenityList),
+    'owner_rent'        => (float)$prop['monthly_rent'],
+], $id, $user['id'] ?? null);
+
+$simStmt = $pdo->prepare("
+    SELECT p.*, (SELECT image_path FROM property_images WHERE property_id = p.id ORDER BY is_primary DESC, id ASC LIMIT 1) AS primary_image, u.is_verified_owner
+    FROM properties p JOIN users u ON u.id = p.owner_id
+    WHERE p.id != ? AND p.district = ? AND p.is_expired_hidden = 0 AND p.approval_status = 'approved'
+    ORDER BY ABS(p.monthly_rent - ?) ASC LIMIT 3
+");
+$simStmt->execute([$id, $prop['district'], $prop['monthly_rent']]);
+$similar = $simStmt->fetchAll();
+
+$st = LIFECYCLE_STATUSES[$prop['lifecycle_status']] ?? ['label' => $prop['lifecycle_status'], 'badge' => 'secondary'];
+$loadLeaflet = !empty($prop['latitude']) && !empty($prop['longitude']);
+$pageTitle = $prop['title'] . ' – Smart Home';
+require_once ROOT_PATH . '/includes/header.php';
+?>
+<div class="container" style="margin-top:28px;">
+  <div style="margin-bottom:14px;font-size:0.88rem;color:var(--text-muted);">
+    <a href="<?= BASE_URL ?>/public/browse.php">Browse</a> &rsaquo; <?= e($prop['district']) ?> &rsaquo; <?= e($prop['locality']) ?>
+  </div>
+
+  <div class="grid" style="grid-template-columns: 1.7fr 1fr; align-items:start;">
+    <!-- Left Column -->
+    <div>
+      <div class="card" style="padding:0;overflow:hidden;margin-bottom:22px;">
+        <img src="<?= e(property_image_url($imgList[0]['image_path'] ?? null)) ?>" alt="<?= e($prop['title']) ?>" style="width:100%;height:400px;object-fit:cover;">
+        <?php if (count($imgList) > 1): ?>
+          <div style="display:flex;gap:8px;padding:12px;overflow-x:auto;">
+            <?php foreach ($imgList as $im): ?>
+              <img src="<?= e(property_image_url($im['image_path'])) ?>" style="width:100px;height:70px;object-fit:cover;border-radius:6px;">
+            <?php endforeach; ?>
+          </div>
+        <?php endif; ?>
+      </div>
+
+      <div class="card" style="margin-bottom:22px;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;">
+          <div>
+            <span class="badge badge-<?= e($st['badge']) ?>"><?= e($st['label']) ?></span>
+            <span class="badge badge-secondary"><?= e($prop['property_type']) ?></span>
+            <?php if ((int)$prop['is_verified_owner']): ?>
+              <span class="badge badge-success"><i class="fas fa-check-circle"></i> Verified Owner</span>
+            <?php endif; ?>
+            <h1 style="margin:10px 0 4px;font-size:1.6rem;"><?= e($prop['title']) ?></h1>
+            <div style="color:var(--text-muted);"><i class="fas fa-map-marker-alt"></i> <?= e($prop['full_address']) ?> (PIN: <?= e($prop['pincode']) ?>)</div>
+          </div>
+          <div style="text-align:right;">
+            <div style="font-size:1.7rem;font-weight:800;color:var(--primary);"><?= format_inr($prop['monthly_rent']) ?><span style="font-size:0.9rem;color:var(--text-muted);">/month</span></div>
+            <div style="font-size:0.86rem;color:var(--text-muted);">Advance: <?= format_inr($prop['advance_amount']) ?></div>
+          </div>
+        </div>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:18px 0;">
+        <div class="grid grid-4" style="text-align:center;">
+          <div><strong><?= (int)$prop['bedrooms'] ?> BHK</strong><div style="font-size:0.8rem;color:var(--text-muted);">Bedrooms</div></div>
+          <div><strong><?= (int)$prop['bathrooms'] ?></strong><div style="font-size:0.8rem;color:var(--text-muted);">Bathrooms</div></div>
+          <div><strong><?= (int)$prop['built_up_area'] ?> sqft</strong><div style="font-size:0.8rem;color:var(--text-muted);">Built-up Area</div></div>
+          <div><strong><?= e($prop['furnishing_status']) ?></strong><div style="font-size:0.8rem;color:var(--text-muted);">Furnishing</div></div>
+        </div>
+
+        <h3 style="margin-top:24px;">Description</h3>
+        <p style="color:var(--text);"><?= nl2br(e($prop['description'])) ?></p>
+
+        <?php if (!empty($prop['video_tour_url'])): ?>
+          <p><a href="<?= e($prop['video_tour_url']) ?>" target="_blank" rel="noopener" class="btn btn-outline btn-sm"><i class="fas fa-video"></i> Watch Video Tour</a></p>
+        <?php endif; ?>
+
+        <h3>Property Specifications &amp; Regional Attributes</h3>
+        <div class="grid grid-2" style="font-size:0.9rem;">
+          <div><strong>KSEB Consumer No:</strong> <?= e(mask_kseb($prop['kseb_consumer_number'])) ?> <?= (int)$prop['kseb_verified'] ? '<span class="badge badge-success">Verified</span>' : '' ?></div>
+          <div><strong>Available From:</strong> <?= e($prop['available_date']) ?></div>
+          <div><strong>Water Source:</strong> <?= e($prop['water_source']) ?> (Summer: <?= e($prop['summer_water_availability']) ?>)</div>
+          <div><strong>Parking:</strong> <?= e($prop['parking_availability']) ?></div>
+          <div><strong>Electricity Backup:</strong> <?= e($prop['electricity_backup']) ?> <?= (int)$prop['solar_power'] ? '+ Solar' : '' ?></div>
+          <div><strong>Road Access:</strong> <?= e($prop['road_accessibility']) ?></div>
+          <div><strong>Flood Risk:</strong> <?= e($prop['flood_risk']) ?> | <strong>Landslide Risk:</strong> <?= e($prop['landslide_risk']) ?></div>
+          <div><strong>Internet / Waste:</strong> <?= (int)$prop['internet_availability'] ? 'Available' : 'No' ?> / <?= e($prop['waste_management'] ?? 'Standard') ?></div>
+          <div><strong>Policies:</strong>
+            <?= (int)$prop['family_only_policy'] ? '<span class="badge badge-info">Family Only</span> ' : '' ?>
+            <?= (int)$prop['bachelor_policy'] ? '<span class="badge badge-success">Bachelors OK</span> ' : '' ?>
+            <?= (int)$prop['student_policy'] ? '<span class="badge badge-success">Students OK</span> ' : '' ?>
+            <?= (int)$prop['pet_policy'] ? '<span class="badge badge-teal">Pet Friendly</span>' : '' ?>
+          </div>
+          <div><strong>Gate Closing / Security:</strong> <?= e($prop['gate_closing_time'] ?: 'Flexible') ?> | <?= e($prop['security_facilities'] ?: 'Standard') ?></div>
+        </div>
+
+        <?php if ($amenityList): ?>
+          <h3 style="margin-top:22px;">Amenities</h3>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <?php foreach ($amenityList as $am): ?>
+              <span class="badge badge-secondary"><i class="fas <?= e($am['icon']) ?>"></i> <?= e($am['name']) ?></span>
+            <?php endforeach; ?>
+          </div>
+        <?php endif; ?>
+
+        <?php if ($prop['property_rules']): ?>
+          <h3 style="margin-top:22px;">House Rules</h3>
+          <p style="font-size:0.9rem;color:var(--text-muted);"><?= nl2br(e($prop['property_rules'])) ?></p>
+        <?php endif; ?>
+      </div>
+
+      <?php if ($locInfo): ?>
+        <div class="card" style="margin-bottom:22px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <h3 style="margin:0;">Locality &amp; Risk Information (<?= e($locInfo['locality']) ?>)</h3>
+            <span class="badge badge-<?= (int)$locInfo['is_verified'] ? 'success' : 'warning' ?>">
+              <?= (int)$locInfo['is_verified'] ? 'Admin Verified' : 'Unverified User Data' ?>
+            </span>
+          </div>
+          <div class="grid grid-3" style="margin-top:14px;font-size:0.88rem;">
+            <div><strong>Flood Risk:</strong> <?= e($locInfo['flood_risk']) ?></div>
+            <div><strong>Landslide Risk:</strong> <?= e($locInfo['landslide_risk']) ?></div>
+            <div><strong>Summer Scarcity:</strong> <?= e($locInfo['summer_water_scarcity']) ?></div>
+            <div><strong>Hospitals:</strong> <?= e($locInfo['nearby_hospitals']) ?></div>
+            <div><strong>Schools:</strong> <?= e($locInfo['nearby_schools']) ?></div>
+            <div><strong>Transport:</strong> <?= e($locInfo['public_transport']) ?></div>
+          </div>
+        </div>
+      <?php endif; ?>
+
+      <?php if ($loadLeaflet): ?>
+        <div class="card" style="margin-bottom:22px;">
+          <h3 style="margin-top:0;">Location Map</h3>
+          <div id="propMap" style="height:280px;border-radius:8px;"></div>
+        </div>
+        <script>
+          document.addEventListener('DOMContentLoaded', () => {
+            const m = L.map('propMap').setView([<?= (float)$prop['latitude'] ?>, <?= (float)$prop['longitude'] ?>], 14);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(m);
+            L.marker([<?= (float)$prop['latitude'] ?>, <?= (float)$prop['longitude'] ?>]).addTo(m).bindPopup(<?= json_encode($prop['title']) ?>).openPopup();
+          });
+        </script>
+      <?php endif; ?>
+    </div>
+
+    <!-- Right Column -->
+    <div>
+      <!-- AI Fair Rent Predictor Card -->
+      <div class="card" style="margin-bottom:22px;border-color:#bfdbfe;background:linear-gradient(180deg,#eff6ff 0%,#ffffff 100%);">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
+          <i class="fas fa-robot" style="color:var(--primary);font-size:1.2rem;"></i>
+          <h3 style="margin:0;">AI Fair Rent Estimate</h3>
+        </div>
+        <div style="font-size:1.5rem;font-weight:800;color:var(--secondary);"><?= format_inr($fairRent['predicted_rent']) ?><span style="font-size:0.85rem;font-weight:500;">/mo</span></div>
+        <div style="font-size:0.84rem;color:var(--text-muted);margin:4px 0 10px;">
+          Suggested Range: <?= format_inr($fairRent['min_range']) ?> – <?= format_inr($fairRent['max_range']) ?>
+        </div>
+        <?php if (!empty($fairRent['assessment'])): ?>
+          <?php $aBadge = $fairRent['assessment'] === 'Reasonable' ? 'success' : ($fairRent['assessment'] === 'Low-priced' ? 'teal' : 'warning'); ?>
+          <span class="badge badge-<?= $aBadge ?>">Owner Rent: <?= e($fairRent['assessment']) ?> (<?= ($fairRent['diff_percent'] > 0 ? '+' : '') . e((string)$fairRent['diff_percent']) ?>%)</span>
+        <?php endif; ?>
+        <div style="font-size:0.78rem;color:var(--text-muted);margin-top:10px;">
+          Confidence: <?= e($fairRent['confidence']) ?>
+        </div>
+      </div>
+
+      <!-- Owner & Actions Card -->
+      <div class="card" style="margin-bottom:22px;">
+        <h3 style="margin-top:0;">Interested in this property?</h3>
+        <p style="font-size:0.9rem;color:var(--text-muted);">Owner: <strong><?= e($prop['owner_name']) ?></strong> &bull; Visiting: <?= e($prop['visiting_hours']) ?></p>
+
+        <div style="display:grid;gap:10px;">
+          <?php if ($user): ?>
+            <a href="<?= BASE_URL ?>/tenant/visits.php?book_property=<?= $id ?>" class="btn btn-primary"><i class="fas fa-calendar-check"></i> Schedule Property Visit</a>
+            <?php if (in_array($prop['lifecycle_status'], ['AVAILABLE', 'VISIT_SCHEDULED', 'AVAILABLE_SOON'], true)): ?>
+              <a href="<?= BASE_URL ?>/tenant/apply.php?property_id=<?= $id ?>" class="btn btn-accent"><i class="fas fa-file-signature"></i> Apply for Rental</a>
+            <?php endif; ?>
+            <a href="<?= BASE_URL ?>/tenant/messages.php?start_property=<?= $id ?>" class="btn btn-outline"><i class="fas fa-comments"></i> Chat with Owner (No Fee)</a>
+          <?php else: ?>
+            <a href="<?= BASE_URL ?>/auth/login.php" class="btn btn-primary">Sign In to Schedule Visit / Apply</a>
+          <?php endif; ?>
+          <button type="button" onclick="SmartHome.toggleCompare(<?= $id ?>)" class="btn btn-outline"><i class="fas fa-columns"></i> Add to Compare</button>
+        </div>
+
+        <?php if ($user): ?>
+          <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;">
+          <form method="POST">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="report_property">
+            <label class="form-label" style="font-size:0.82rem;">Report Suspicious / Duplicate Listing</label>
+            <div style="display:flex;gap:6px;">
+              <select name="reason" class="form-control" style="font-size:0.82rem;">
+                <option value="Duplicate Listing">Duplicate Listing</option>
+                <option value="Suspicious Rent">Suspicious Rent</option>
+                <option value="Fake Photos">Fake Photos</option>
+                <option value="Fraud/Scam">Fraud/Scam</option>
+                <option value="Other">Other</option>
+              </select>
+              <button type="submit" class="btn btn-danger btn-sm">Report</button>
+            </div>
+            <input type="text" name="details" class="form-control" placeholder="Brief reason..." style="margin-top:6px;font-size:0.82rem;">
+          </form>
+        <?php endif; ?>
+      </div>
+
+      <?php if ($rentHistory): ?>
+        <div class="card">
+          <h3 style="margin-top:0;">Rent Change History</h3>
+          <?php foreach ($rentHistory as $rh): ?>
+            <div style="font-size:0.85rem;padding:8px 0;border-bottom:1px solid var(--border);">
+              <?= format_inr($rh['old_rent']) ?> &rarr; <strong><?= format_inr($rh['new_rent']) ?></strong><br>
+              <small style="color:var(--text-muted);"><?= e($rh['effective_date']) ?> &bull; <?= e($rh['reason']) ?></small>
+            </div>
+          <?php endforeach; ?>
+        </div>
+      <?php endif; ?>
+    </div>
+  </div>
+
+  <?php if ($similar): ?>
+    <section style="margin-top:40px;">
+      <h2>Similar Properties Nearby</h2>
+      <div class="grid grid-3">
+        <?php foreach ($similar as $prop): ?>
+          <?php include ROOT_PATH . '/includes/property_card.php'; ?>
+        <?php endforeach; ?>
+      </div>
+    </section>
+  <?php endif; ?>
+</div>
+<?php require_once ROOT_PATH . '/includes/footer.php'; ?>
+

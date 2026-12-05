@@ -1,0 +1,279 @@
+<?php
+require_once __DIR__ . '/../config/config.php';
+$user = require_role('owner');
+$pdo = getDB();
+$uid = (int)$user['id'];
+
+$amenitiesList = $pdo->query('SELECT * FROM amenities ORDER BY name ASC')->fetchAll();
+$errors = [];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    require_csrf();
+    $title = trim($_POST['title'] ?? '');
+    $desc = trim($_POST['description'] ?? '');
+    $kseb = preg_replace('/\D+/', '', trim($_POST['kseb_consumer_number'] ?? ''));
+    $rent = (float)($_POST['monthly_rent'] ?? 0);
+    $district = trim($_POST['district'] ?? '');
+    $locality = trim($_POST['locality'] ?? '');
+    $fullAddr = trim($_POST['full_address'] ?? '');
+
+    if (strlen($title) < 5) $errors[] = 'Property title must be at least 5 characters.';
+    if (strlen($desc) < 20) $errors[] = 'Please provide a detailed description (at least 20 characters).';
+    if (!validate_kseb($kseb)) $errors[] = 'KSEB Consumer Number must be exactly 13 digits.';
+
+    // KSEB Duplicate Blocker check
+    if (empty($errors)) {
+        $dupChk = $pdo->prepare('SELECT id, title, owner_id FROM properties WHERE kseb_consumer_number = ? LIMIT 1');
+        $dupChk->execute([$kseb]);
+        if ($existing = $dupChk->fetch()) {
+            $errors[] = 'Duplicate Property Blocked: A property ("' . $existing['title'] . '") is already registered with this 13-digit KSEB Consumer Number. If you believe this is a shared meter or error, contact Administrator for exception review.';
+        }
+    }
+
+    if (empty($errors)) {
+        // Suspicious & Duplicate heuristics
+        $isSuspicious = 0;
+        $suspReason = null;
+        if ($rent > 0 && ($rent < 1500 || $rent > 500000)) {
+            $isSuspicious = 1;
+            $suspReason = 'Unusually low or high monthly rent (' . format_inr($rent) . ')';
+        }
+        $repDesc = $pdo->prepare('SELECT id FROM properties WHERE description = ? LIMIT 1');
+        $repDesc->execute([$desc]);
+        if ($repDesc->fetch()) {
+            $isSuspicious = 1;
+            $suspReason = ($suspReason ? $suspReason . '; ' : '') . 'Repeated property description detected';
+        }
+
+        $isDupFlag = 0;
+        $dupOfId = null;
+        $addrChk = $pdo->prepare('SELECT id FROM properties WHERE district = ? AND locality = ? AND full_address = ? LIMIT 1');
+        $addrChk->execute([$district, $locality, $fullAddr]);
+        if ($ad = $addrChk->fetch()) {
+            $isDupFlag = 1;
+            $dupOfId = (int)$ad['id'];
+        }
+
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare('
+                INSERT INTO properties (
+                    owner_id, title, description, listing_type, property_type,
+                    full_address, district, municipality, panchayat, locality, pincode,
+                    latitude, longitude, monthly_rent, advance_amount, bedrooms, bathrooms, balconies,
+                    floor_number, total_floors, built_up_area, land_area, furnishing_status, parking_availability,
+                    car_parking_accessible, video_tour_url, available_date, property_rules, contact_preference, visiting_hours,
+                    kseb_consumer_number, water_source, summer_water_availability, flood_risk, landslide_risk,
+                    road_accessibility, electricity_backup, internet_availability, waste_management, solar_power,
+                    pet_policy, bachelor_policy, family_only_policy, student_policy, gate_closing_time, security_facilities,
+                    lifecycle_status, approval_status, is_suspicious, suspicious_reason, is_duplicate_flagged, duplicate_of_id,
+                    last_confirmed_at, expires_at
+                ) VALUES (
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), DATE_ADD(NOW(), INTERVAL ? DAY)
+                )
+            ');
+            $stmt->execute([
+                $uid, $title, $desc, $_POST['listing_type'] ?? 'rent', $_POST['property_type'] ?? 'House',
+                $fullAddr, $district, trim($_POST['municipality'] ?? ''), trim($_POST['panchayat'] ?? ''), $locality, trim($_POST['pincode'] ?? ''),
+                $_POST['latitude'] !== '' ? (float)$_POST['latitude'] : null,
+                $_POST['longitude'] !== '' ? (float)$_POST['longitude'] : null,
+                $rent, (float)($_POST['advance_amount'] ?? 0), (int)($_POST['bedrooms'] ?? 1), (int)($_POST['bathrooms'] ?? 1), (int)($_POST['balconies'] ?? 0),
+                (int)($_POST['floor_number'] ?? 0), (int)($_POST['total_floors'] ?? 1), (int)($_POST['built_up_area'] ?? 500),
+                $_POST['land_area'] !== '' ? (float)$_POST['land_area'] : null,
+                $_POST['furnishing_status'] ?? 'Unfurnished', $_POST['parking_availability'] ?? 'None',
+                isset($_POST['car_parking_accessible']) ? 1 : 0, trim($_POST['video_tour_url'] ?? ''),
+                $_POST['available_date'] ?: date('Y-m-d'), trim($_POST['property_rules'] ?? ''),
+                $_POST['contact_preference'] ?? 'Chat & Phone', trim($_POST['visiting_hours'] ?? '10:00 AM - 6:00 PM'),
+                $kseb, $_POST['water_source'] ?? 'Pipeline', $_POST['summer_water_availability'] ?? 'Adequate',
+                $_POST['flood_risk'] ?? 'Unknown', $_POST['landslide_risk'] ?? 'Unknown',
+                $_POST['road_accessibility'] ?? 'Tar Road', $_POST['electricity_backup'] ?? 'None',
+                isset($_POST['internet_availability']) ? 1 : 0, trim($_POST['waste_management'] ?? ''),
+                isset($_POST['solar_power']) ? 1 : 0, isset($_POST['pet_policy']) ? 1 : 0,
+                isset($_POST['bachelor_policy']) ? 1 : 0, isset($_POST['family_only_policy']) ? 1 : 0,
+                isset($_POST['student_policy']) ? 1 : 0, trim($_POST['gate_closing_time'] ?? ''), trim($_POST['security_facilities'] ?? ''),
+                $_POST['lifecycle_status'] ?? 'AVAILABLE',
+                ($isSuspicious || $isDupFlag) ? 'flagged' : 'approved',
+                $isSuspicious, $suspReason, $isDupFlag, $dupOfId,
+                LISTING_EXPIRY_DAYS
+            ]);
+            $propId = (int)$pdo->lastInsertId();
+
+            // Amenities
+            if (!empty($_POST['amenities']) && is_array($_POST['amenities'])) {
+                $amStmt = $pdo->prepare('INSERT INTO property_amenities (property_id, amenity_id) VALUES (?, ?)');
+                foreach ($_POST['amenities'] as $amId) {
+                    $amStmt->execute([$propId, (int)$amId]);
+                }
+            }
+
+            // Images
+            if (!empty($_FILES['images']['name'][0])) {
+                $imgStmt = $pdo->prepare('INSERT INTO property_images (property_id, image_path, is_primary) VALUES (?, ?, ?)');
+                foreach ($_FILES['images']['name'] as $idx => $name) {
+                    if ($name === '') continue;
+                    $file = [
+                        'name'     => $_FILES['images']['name'][$idx],
+                        'type'     => $_FILES['images']['type'][$idx],
+                        'tmp_name' => $_FILES['images']['tmp_name'][$idx],
+                        'error'    => $_FILES['images']['error'][$idx],
+                        'size'     => $_FILES['images']['size'][$idx],
+                    ];
+                    $up = upload_file($file, 'properties', ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'], 5242880);
+                    if ($up['ok']) {
+                        $imgStmt->execute([$propId, $up['path'], $idx === 0 ? 1 : 0]);
+                    }
+                }
+            }
+
+            $pdo->prepare('INSERT INTO property_status_history (property_id, old_status, new_status, changed_by, reason) VALUES (?, NULL, ?, ?, ?)')
+                ->execute([$propId, $_POST['lifecycle_status'] ?? 'AVAILABLE', $uid, 'Initial listing created']);
+
+            $pdo->commit();
+            flash_set('success', ($isSuspicious || $isDupFlag) ? 'Property created and flagged for admin review.' : 'Property published successfully!');
+            redirect('owner/properties.php');
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            $errors[] = 'Error saving property: ' . $e->getMessage();
+        }
+    }
+}
+
+$dashSection = 'owner';
+$activeMenu = 'add_property';
+$pageTitle = 'Add Property – Smart Home';
+require_once ROOT_PATH . '/includes/header.php';
+?>
+<div class="dash-layout">
+  <?php require_once ROOT_PATH . '/includes/dashboard_sidebar.php'; ?>
+  <main class="dash-main">
+    <h2 style="margin-top:0;">Add New Property</h2>
+    <?php if ($errors): ?>
+      <div class="alert alert-danger"><div><?php foreach ($errors as $er) echo '<div>• ' . e($er) . '</div>'; ?></div></div>
+    <?php endif; ?>
+
+    <form method="POST" enctype="multipart/form-data" class="card">
+      <?= csrf_field() ?>
+      <h3 style="margin-top:0;">Basic Information</h3>
+      <div class="grid grid-2">
+        <div class="form-group"><label class="form-label">Property Title *</label><input type="text" name="title" class="form-control" required></div>
+        <div class="form-group">
+          <label class="form-label">13-Digit KSEB Consumer Number * (Duplicate Blocker)</label>
+          <input type="text" name="kseb_consumer_number" class="form-control" maxlength="13" pattern="\d{13}" placeholder="e.g. 1156789012349" required>
+          <small style="color:var(--text-muted);">Strictly unique; masked publicly as XXXX-XXXX-X1234.</small>
+        </div>
+      </div>
+      <div class="grid grid-4">
+        <div class="form-group">
+          <label class="form-label">Listing Type</label>
+          <select name="listing_type" class="form-control"><option value="rent">For Rent</option><option value="sale">For Sale</option></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Property Type</label>
+          <select name="property_type" class="form-control">
+            <?php foreach (PROPERTY_TYPES as $t): ?><option value="<?= e($t) ?>"><?= e($t) ?></option><?php endforeach; ?>
+          </select>
+        </div>
+        <div class="form-group"><label class="form-label">Monthly Rent (₹) *</label><input type="number" name="monthly_rent" class="form-control" required></div>
+        <div class="form-group"><label class="form-label">Advance Amount (₹)</label><input type="number" name="advance_amount" class="form-control" value="0"></div>
+      </div>
+      <div class="form-group"><label class="form-label">Description *</label><textarea name="description" class="form-control" rows="3" required></textarea></div>
+
+      <h3>Location &amp; Coordinates</h3>
+      <div class="grid grid-4">
+        <div class="form-group">
+          <label class="form-label">District *</label>
+          <select name="district" class="form-control" required>
+            <?php foreach (KERALA_DISTRICTS as $d): ?><option value="<?= e($d) ?>"><?= e($d) ?></option><?php endforeach; ?>
+          </select>
+        </div>
+        <div class="form-group"><label class="form-label">Locality *</label><input type="text" name="locality" class="form-control" required></div>
+        <div class="form-group"><label class="form-label">Municipality / Corp</label><input type="text" name="municipality" class="form-control"></div>
+        <div class="form-group"><label class="form-label">Panchayat</label><input type="text" name="panchayat" class="form-control"></div>
+        <div class="form-group"><label class="form-label">PIN Code *</label><input type="text" name="pincode" class="form-control" required></div>
+        <div class="form-group"><label class="form-label">Latitude</label><input type="text" name="latitude" class="form-control" placeholder="10.0159"></div>
+        <div class="form-group"><label class="form-label">Longitude</label><input type="text" name="longitude" class="form-control" placeholder="76.3419"></div>
+        <div class="form-group"><label class="form-label">Available Date *</label><input type="date" name="available_date" class="form-control" value="<?= date('Y-m-d') ?>" required></div>
+      </div>
+      <div class="form-group"><label class="form-label">Full Address *</label><textarea name="full_address" class="form-control" rows="2" required></textarea></div>
+
+      <h3>Specifications &amp; Regional Attributes</h3>
+      <div class="grid grid-4">
+        <div class="form-group"><label class="form-label">Bedrooms</label><input type="number" name="bedrooms" class="form-control" value="2" min="0"></div>
+        <div class="form-group"><label class="form-label">Bathrooms</label><input type="number" name="bathrooms" class="form-control" value="2" min="1"></div>
+        <div class="form-group"><label class="form-label">Balconies</label><input type="number" name="balconies" class="form-control" value="1" min="0"></div>
+        <div class="form-group"><label class="form-label">Built-up Area (sqft)</label><input type="number" name="built_up_area" class="form-control" value="1000"></div>
+        <div class="form-group"><label class="form-label">Floor No.</label><input type="number" name="floor_number" class="form-control" value="0"></div>
+        <div class="form-group"><label class="form-label">Total Floors</label><input type="number" name="total_floors" class="form-control" value="1"></div>
+        <div class="form-group"><label class="form-label">Land Area (cents)</label><input type="text" name="land_area" class="form-control"></div>
+        <div class="form-group">
+          <label class="form-label">Furnishing</label>
+          <select name="furnishing_status" class="form-control"><option>Unfurnished</option><option>Semi-Furnished</option><option>Fully-Furnished</option></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Parking</label>
+          <select name="parking_availability" class="form-control"><option>None</option><option>Two-Wheeler</option><option>Car</option><option>Both</option></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Water Source</label>
+          <select name="water_source" class="form-control"><option>Pipeline</option><option>Well</option><option>Borewell</option><option>Multiple</option></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Summer Water</label>
+          <select name="summer_water_availability" class="form-control"><option>Adequate</option><option>Moderate</option><option>Scarce</option></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Road Access</label>
+          <select name="road_accessibility" class="form-control"><option>Tar Road</option><option>Concrete Road</option><option>Mud Road</option><option>Narrow Lane</option></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Flood Risk</label>
+          <select name="flood_risk" class="form-control"><option>Unknown</option><option>Low</option><option>Moderate</option><option>High</option></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Landslide Risk</label>
+          <select name="landslide_risk" class="form-control"><option>Unknown</option><option>Low</option><option>Moderate</option><option>High</option></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Power Backup</label>
+          <select name="electricity_backup" class="form-control"><option>None</option><option>Inverter</option><option>Generator</option><option>Solar + Inverter</option></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Initial Status</label>
+          <select name="lifecycle_status" class="form-control"><option value="AVAILABLE">Available</option><option value="AVAILABLE_SOON">Available Soon</option></select>
+        </div>
+      </div>
+
+      <div class="grid grid-3">
+        <div class="form-group"><label class="form-label">Gate Closing Time</label><input type="text" name="gate_closing_time" class="form-control" placeholder="e.g. 10:30 PM"></div>
+        <div class="form-group"><label class="form-label">Visiting Hours</label><input type="text" name="visiting_hours" class="form-control" value="10:00 AM - 6:00 PM"></div>
+        <div class="form-group"><label class="form-label">Video Tour URL</label><input type="url" name="video_tour_url" class="form-control"></div>
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;gap:16px;margin-bottom:16px;">
+        <label><input type="checkbox" name="car_parking_accessible" checked> Car Parking Accessible</label>
+        <label><input type="checkbox" name="internet_availability" checked> Internet Available</label>
+        <label><input type="checkbox" name="solar_power"> Solar Power</label>
+        <label><input type="checkbox" name="pet_policy"> Pet Friendly</label>
+        <label><input type="checkbox" name="bachelor_policy" checked> Bachelors Allowed</label>
+        <label><input type="checkbox" name="family_only_policy"> Family Only</label>
+        <label><input type="checkbox" name="student_policy" checked> Students Allowed</label>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Amenities</label>
+        <div style="display:flex;flex-wrap:wrap;gap:12px;">
+          <?php foreach ($amenitiesList as $am): ?>
+            <label><input type="checkbox" name="amenities[]" value="<?= (int)$am['id'] ?>"> <?= e($am['name']) ?></label>
+          <?php endforeach; ?>
+        </div>
+      </div>
+
+      <div class="form-group"><label class="form-label">Property Rules</label><textarea name="property_rules" class="form-control" rows="2"></textarea></div>
+      <div class="form-group"><label class="form-label">Property Images (JPG/PNG/WebP)</label><input type="file" name="images[]" multiple accept="image/*" class="form-control"></div>
+
+      <button type="submit" class="btn btn-primary">Publish Property</button>
+    </form>
+  </main>
+</div>
+<?php require_once ROOT_PATH . '/includes/footer.php'; ?>
+

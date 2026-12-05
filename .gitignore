@@ -1,0 +1,6 @@
+ml/venv/
+ml/__pycache__/
+*.pyc
+*.joblib
+.DS_Store
+Thumbs.db

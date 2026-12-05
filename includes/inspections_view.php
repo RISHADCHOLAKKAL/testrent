@@ -1,0 +1,160 @@
+<?php
+/**
+ * Shared Move-In & Move-Out Condition Log + Damage Comparison Report
+ * Expects $dashSection ('owner' | 'tenant')
+ */
+$pdo = getDB();
+$uid = (int)$user['id'];
+$checklistItems = ['Walls', 'Doors', 'Windows', 'Fans', 'Lights', 'Switches', 'Taps', 'Bathroom', 'Kitchen', 'Electrical Equipment', 'Furniture', 'Other Damages'];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_inspection') {
+    require_csrf();
+    $agrId = (int)($_POST['agreement_id'] ?? 0);
+    $type = $_POST['inspection_type'] ?? 'move_in';
+    $date = $_POST['inspection_date'] ?? date('Y-m-d');
+    $notes = trim($_POST['summary_notes'] ?? '');
+    $deductAmt = (float)($_POST['deduction_amount'] ?? 0);
+    $deductNotes = trim($_POST['deduction_notes'] ?? '');
+
+    $agrStmt = $pdo->prepare('SELECT * FROM rental_agreements WHERE id = ? AND (owner_id = ? OR tenant_id = ?) LIMIT 1');
+    $agrStmt->execute([$agrId, $uid, $uid]);
+    if ($agr = $agrStmt->fetch()) {
+        $pdo->beginTransaction();
+        $pdo->prepare('INSERT INTO property_inspections (agreement_id, property_id, inspection_type, conducted_by, inspector_role, inspection_date, summary_notes, deduction_amount, deduction_notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$agrId, $agr['property_id'], $type, $uid, $dashSection, $date, $notes, $deductAmt, $deductNotes]);
+        $inspId = (int)$pdo->lastInsertId();
+
+        $itemStmt = $pdo->prepare('INSERT INTO inspection_items (inspection_id, item_name, condition_status, remarks, estimated_repair_cost) VALUES (?, ?, ?, ?, ?)');
+        foreach ($checklistItems as $idx => $itemName) {
+            $cond = $_POST['cond'][$idx] ?? 'Good';
+            $rem = trim($_POST['rem'][$idx] ?? '');
+            $cost = (float)($_POST['cost'][$idx] ?? 0);
+            $itemStmt->execute([$inspId, $itemName, $cond, $rem, $cost]);
+        }
+
+        if (!empty($_FILES['photos']['name'][0])) {
+            $imgStmt = $pdo->prepare('INSERT INTO inspection_images (inspection_id, image_path) VALUES (?, ?)');
+            foreach ($_FILES['photos']['name'] as $i => $nm) {
+                if ($nm === '') continue;
+                $file = ['name'=>$_FILES['photos']['name'][$i], 'type'=>$_FILES['photos']['type'][$i], 'tmp_name'=>$_FILES['photos']['tmp_name'][$i], 'error'=>$_FILES['photos']['error'][$i], 'size'=>$_FILES['photos']['size'][$i]];
+                $up = upload_file($file, 'inspections', ['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'], 5242880);
+                if ($up['ok']) $imgStmt->execute([$inspId, $up['path']]);
+            }
+        }
+        $pdo->commit();
+        flash_set('success', 'Condition inspection log saved.');
+    }
+    redirect($dashSection . '/inspections.php');
+}
+
+$col = ($dashSection === 'owner') ? 'ra.owner_id' : 'ra.tenant_id';
+$agreements = $pdo->prepare("SELECT ra.id, ra.agreement_code, p.title AS property_title FROM rental_agreements ra JOIN properties p ON p.id = ra.property_id WHERE $col = ?");
+$agreements->execute([$uid]);
+$agrList = $agreements->fetchAll();
+
+$inspections = $pdo->prepare("
+    SELECT pi.*, ra.agreement_code, p.title AS property_title, u.full_name AS inspector_name
+    FROM property_inspections pi
+    JOIN rental_agreements ra ON ra.id = pi.agreement_id
+    JOIN properties p ON p.id = pi.property_id
+    JOIN users u ON u.id = pi.conducted_by
+    WHERE $col = ?
+    ORDER BY pi.inspection_date DESC, pi.id DESC
+");
+$inspections->execute([$uid]);
+$inspList = $inspections->fetchAll();
+
+$activeMenu = 'inspections';
+$pageTitle = 'Move-In & Move-Out Condition Logs – Smart Home';
+require_once ROOT_PATH . '/includes/header.php';
+?>
+<div class="dash-layout">
+  <?php require_once ROOT_PATH . '/includes/dashboard_sidebar.php'; ?>
+  <main class="dash-main">
+    <h2 style="margin-top:0;">Move-In &amp; Move-Out Condition Logs</h2>
+
+    <?php if ($agrList): ?>
+    <form method="POST" enctype="multipart/form-data" class="card" style="margin-bottom:24px;">
+      <?= csrf_field() ?>
+      <input type="hidden" name="action" value="save_inspection">
+      <h3 style="margin-top:0;">Record New Inspection</h3>
+      <div class="grid grid-3">
+        <div class="form-group">
+          <label class="form-label">Agreement / Property</label>
+          <select name="agreement_id" class="form-control" required>
+            <?php foreach ($agrList as $a): ?><option value="<?= (int)$a['id'] ?>"><?= e($a['agreement_code']) ?> – <?= e($a['property_title']) ?></option><?php endforeach; ?>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Inspection Type</label>
+          <select name="inspection_type" class="form-control"><option value="move_in">Move-In Inspection</option><option value="move_out">Move-Out Inspection</option></select>
+        </div>
+        <div class="form-group"><label class="form-label">Date</label><input type="date" name="inspection_date" class="form-control" value="<?= date('Y-m-d') ?>" required></div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Item</th><th>Condition</th><th>Remarks</th><th>Est. Repair Cost (₹)</th></tr></thead>
+          <tbody>
+            <?php foreach ($checklistItems as $idx => $item): ?>
+              <tr>
+                <td><strong><?= e($item) ?></strong></td>
+                <td>
+                  <select name="cond[<?= $idx ?>]" class="form-control" style="padding:5px;">
+                    <option value="Good">Good</option><option value="Fair">Fair</option><option value="Damaged">Damaged</option><option value="Missing">Missing</option>
+                  </select>
+                </td>
+                <td><input type="text" name="rem[<?= $idx ?>]" class="form-control" style="padding:5px;" placeholder="Notes..."></td>
+                <td><input type="number" name="cost[<?= $idx ?>]" class="form-control" style="padding:5px;width:100px;" value="0"></td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid grid-2" style="margin-top:14px;">
+        <div class="form-group"><label class="form-label">Summary / Maintenance Discussion</label><textarea name="summary_notes" class="form-control" rows="2"></textarea></div>
+        <div class="form-group"><label class="form-label">Upload Inspection Photos</label><input type="file" name="photos[]" multiple accept="image/*" class="form-control"></div>
+      </div>
+      <button type="submit" class="btn btn-primary">Save Inspection Record</button>
+    </form>
+    <?php endif; ?>
+
+    <h3>Recorded Inspections &amp; Damage Reports</h3>
+    <?php foreach ($inspList as $in):
+      $items = $pdo->prepare('SELECT * FROM inspection_items WHERE inspection_id = ?');
+      $items->execute([$in['id']]);
+      $itemRows = $items->fetchAll();
+      $imgs = $pdo->prepare('SELECT * FROM inspection_images WHERE inspection_id = ?');
+      $imgs->execute([$in['id']]);
+      $imgRows = $imgs->fetchAll();
+    ?>
+      <div class="card" style="margin-bottom:16px;">
+        <div style="display:flex;justify-content:space-between;">
+          <div>
+            <span class="badge badge-<?= $in['inspection_type']==='move_in'?'success':'warning' ?>"><?= strtoupper(str_replace('_', ' ', e($in['inspection_type']))) ?></span>
+            <strong><?= e($in['agreement_code']) ?></strong> – <?= e($in['property_title']) ?>
+          </div>
+          <small style="color:var(--text-muted);"><?= e($in['inspection_date']) ?> by <?= e($in['inspector_name']) ?> (<?= e($in['inspector_role']) ?>)</small>
+        </div>
+        <p style="font-size:0.88rem;margin:8px 0;"><?= e($in['summary_notes']) ?></p>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;">
+          <?php foreach ($itemRows as $ir): ?>
+            <span class="badge badge-<?= $ir['condition_status']==='Good'?'success':($ir['condition_status']==='Fair'?'info':'danger') ?>">
+              <?= e($ir['item_name']) ?>: <?= e($ir['condition_status']) ?> <?= $ir['estimated_repair_cost']>0 ? '(₹'.(int)$ir['estimated_repair_cost'].')' : '' ?>
+            </span>
+          <?php endforeach; ?>
+        </div>
+        <?php if ($imgRows): ?>
+          <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+            <?php foreach ($imgRows as $im): ?>
+              <a href="<?= BASE_URL . '/' . e($im['image_path']) ?>" target="_blank"><img src="<?= BASE_URL . '/' . e($im['image_path']) ?>" style="width:80px;height:60px;object-fit:cover;border-radius:6px;"></a>
+            <?php endforeach; ?>
+          </div>
+        <?php endif; ?>
+      </div>
+    <?php endforeach; ?>
+  </main>
+</div>
+<?php require_once ROOT_PATH . '/includes/footer.php'; ?>
+

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">
+  <defs>
+    <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e2e8f0"/>
+      <stop offset="100%" stop-color="#cbd5e1"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g)"/>
+  <g transform="translate(330,175)" fill="none" stroke="#64748b" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 70 L70 20 L130 70"/>
+    <path d="M25 60 V125 H115 V60"/>
+    <rect x="55" y="85" width="30" height="40"/>
+  </g>
+  <text x="400" y="345" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="600" fill="#475569" text-anchor="middle">Smart Home Property</text>
+</svg>
+
