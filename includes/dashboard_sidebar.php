@@ -1,16 +1,15 @@
 <?php
 /**
- * Role-Based Dashboard Sidebar
- * Expects $dashSection ('admin' | 'owner' | 'tenant') and $activeMenu
+ * Role-Based Dashboard Sidebar (v2.0 with Notice Board, Police Form, Services)
  */
 $dashSection = $dashSection ?? 'tenant';
 $activeMenu = $activeMenu ?? 'dashboard';
 $u = current_user();
 ?>
 <aside class="dash-sidebar" id="dashSidebar">
-  <div style="padding: 0 12px 16px; border-bottom: 1px solid #334155; margin-bottom: 12px;">
+  <div style="padding: 0 12px 16px; border-bottom: 1px solid #2A5745; margin-bottom: 12px;">
     <div style="font-weight:700;color:#fff;font-size:1rem;"><?= e($u['full_name']) ?></div>
-    <div style="font-size:0.78rem;color:#94a3b8;margin-top:2px;">
+    <div style="font-size:0.76rem;color:#9DB8AA;margin-top:2px;">
       <?= strtoupper(e($dashSection)) ?> PORTAL
       <?php if ((int)$u['is_verified_owner'] === 1): ?>
         <span class="badge badge-success" style="margin-left:4px;">Verified</span>
@@ -37,10 +36,12 @@ $u = current_user();
       <li><a href="<?= BASE_URL ?>/owner/add_property.php" class="<?= $activeMenu==='add_property'?'active':'' ?>"><i class="fas fa-plus-circle"></i> Add Property</a></li>
       <li><a href="<?= BASE_URL ?>/owner/visits.php" class="<?= $activeMenu==='visits'?'active':'' ?>"><i class="fas fa-calendar-check"></i> Visit Requests</a></li>
       <li><a href="<?= BASE_URL ?>/owner/applications.php" class="<?= $activeMenu==='applications'?'active':'' ?>"><i class="fas fa-file-signature"></i> Applications</a></li>
-      <li><a href="<?= BASE_URL ?>/owner/agreements.php" class="<?= $activeMenu==='agreements'?'active':'' ?>"><i class="fas fa-file-contract"></i> Agreements &amp; Vault</a></li>
-      <li><a href="<?= BASE_URL ?>/owner/inspections.php" class="<?= $activeMenu==='inspections'?'active':'' ?>"><i class="fas fa-clipboard-check"></i> Condition Logs</a></li>
-      <li><a href="<?= BASE_URL ?>/owner/rent.php" class="<?= $activeMenu==='rent'?'active':'' ?>"><i class="fas fa-rupee-sign"></i> Rent &amp; Income</a></li>
+      <li><a href="<?= BASE_URL ?>/owner/agreements.php" class="<?= $activeMenu==='agreements'?'active':'' ?>"><i class="fas fa-file-contract"></i> Agreements &amp; E-Sign</a></li>
+      <li><a href="<?= BASE_URL ?>/owner/police_verification.php" class="<?= $activeMenu==='police'?'active':'' ?>"><i class="fas fa-shield-alt"></i> Police Verification</a></li>
+      <li><a href="<?= BASE_URL ?>/owner/inspections.php" class="<?= $activeMenu==='inspections'?'active':'' ?>"><i class="fas fa-clipboard-check"></i> Condition &amp; Deposit</a></li>
+      <li><a href="<?= BASE_URL ?>/owner/rent.php" class="<?= $activeMenu==='rent'?'active':'' ?>"><i class="fas fa-rupee-sign"></i> Rent &amp; HRA Receipts</a></li>
       <li><a href="<?= BASE_URL ?>/owner/maintenance.php" class="<?= $activeMenu==='maintenance'?'active':'' ?>"><i class="fas fa-tools"></i> Maintenance Tickets</a></li>
+      <li><a href="<?= BASE_URL ?>/owner/notice_board.php" class="<?= $activeMenu==='notices'?'active':'' ?>"><i class="fas fa-bullhorn"></i> Notice Board</a></li>
       <li><a href="<?= BASE_URL ?>/owner/messages.php" class="<?= $activeMenu==='messages'?'active':'' ?>"><i class="fas fa-comments"></i> Messages</a></li>
       <li><a href="<?= BASE_URL ?>/owner/verification.php" class="<?= $activeMenu==='verification'?'active':'' ?>"><i class="fas fa-user-check"></i> Identity Verification</a></li>
     </ul>
@@ -51,11 +52,12 @@ $u = current_user();
       <li><a href="<?= BASE_URL ?>/tenant/favorites.php" class="<?= $activeMenu==='favorites'?'active':'' ?>"><i class="fas fa-heart"></i> Favorites &amp; Watchlist</a></li>
       <li><a href="<?= BASE_URL ?>/tenant/visits.php" class="<?= $activeMenu==='visits'?'active':'' ?>"><i class="fas fa-calendar-alt"></i> My Visits</a></li>
       <li><a href="<?= BASE_URL ?>/tenant/applications.php" class="<?= $activeMenu==='applications'?'active':'' ?>"><i class="fas fa-paper-plane"></i> My Applications</a></li>
-      <li><a href="<?= BASE_URL ?>/tenant/agreements.php" class="<?= $activeMenu==='agreements'?'active':'' ?>"><i class="fas fa-file-contract"></i> My Agreements</a></li>
-      <li><a href="<?= BASE_URL ?>/tenant/inspections.php" class="<?= $activeMenu==='inspections'?'active':'' ?>"><i class="fas fa-clipboard-list"></i> Condition Logs</a></li>
-      <li><a href="<?= BASE_URL ?>/tenant/rent.php" class="<?= $activeMenu==='rent'?'active':'' ?>"><i class="fas fa-receipt"></i> Rent &amp; Receipts</a></li>
+      <li><a href="<?= BASE_URL ?>/tenant/agreements.php" class="<?= $activeMenu==='agreements'?'active':'' ?>"><i class="fas fa-file-contract"></i> Agreements &amp; E-Sign</a></li>
+      <li><a href="<?= BASE_URL ?>/tenant/inspections.php" class="<?= $activeMenu==='inspections'?'active':'' ?>"><i class="fas fa-clipboard-list"></i> Condition &amp; Deposit</a></li>
+      <li><a href="<?= BASE_URL ?>/tenant/rent.php" class="<?= $activeMenu==='rent'?'active':'' ?>"><i class="fas fa-receipt"></i> Rent &amp; HRA Receipts</a></li>
       <li><a href="<?= BASE_URL ?>/tenant/roommates.php" class="<?= $activeMenu==='roommates'?'active':'' ?>"><i class="fas fa-user-friends"></i> Roommate Split</a></li>
       <li><a href="<?= BASE_URL ?>/tenant/maintenance.php" class="<?= $activeMenu==='maintenance'?'active':'' ?>"><i class="fas fa-wrench"></i> Maintenance</a></li>
+      <li><a href="<?= BASE_URL ?>/tenant/notice_board.php" class="<?= $activeMenu==='notices'?'active':'' ?>"><i class="fas fa-bullhorn"></i> Notice Board</a></li>
       <li><a href="<?= BASE_URL ?>/tenant/messages.php" class="<?= $activeMenu==='messages'?'active':'' ?>"><i class="fas fa-comments"></i> Messages</a></li>
     </ul>
   <?php endif; ?>
@@ -64,6 +66,7 @@ $u = current_user();
   <ul class="dash-nav">
     <li><a href="<?= BASE_URL ?>/auth/profile.php" class="<?= $activeMenu==='profile'?'active':'' ?>"><i class="fas fa-user-cog"></i> Profile &amp; Security</a></li>
     <li><a href="<?= BASE_URL ?>/auth/notifications.php" class="<?= $activeMenu==='notifications'?'active':'' ?>"><i class="fas fa-bell"></i> Notifications</a></li>
+    <li><a href="<?= BASE_URL ?>/public/services.php"><i class="fas fa-hard-hat"></i> Service Directory</a></li>
     <?php if (user_can_act_as($u, 'owner') && $dashSection !== 'owner'): ?>
       <li><a href="<?= BASE_URL ?>/owner/index.php"><i class="fas fa-exchange-alt"></i> Switch to Owner</a></li>
     <?php endif; ?>
@@ -72,4 +75,3 @@ $u = current_user();
     <?php endif; ?>
   </ul>
 </aside>
-

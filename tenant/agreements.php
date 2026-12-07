@@ -48,6 +48,10 @@ require_once ROOT_PATH . '/includes/header.php';
           <span class="badge badge-info"><?= e($a['status']) ?></span>
         </div>
 
+        <div style="margin-top:10px;">
+          <a href="<?= BASE_URL ?>/public/agreement_esign.php?id=<?= (int)$a['id'] ?>" class="btn btn-primary btn-sm"><i class="fas fa-pen-nib"></i> View &amp; E-Sign Agreement</a>
+        </div>
+
         <?php if ($a['status'] === 'active'): ?>
           <form method="POST" style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;" onsubmit="return confirm('Submit move-out notice?');">
             <?= csrf_field() ?>

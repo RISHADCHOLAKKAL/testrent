@@ -68,6 +68,8 @@ require_once ROOT_PATH . '/includes/header.php';
         </div>
 
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+          <a href="<?= BASE_URL ?>/public/agreement_esign.php?id=<?= (int)$a['id'] ?>" class="btn btn-primary btn-sm"><i class="fas fa-pen-nib"></i> E-Sign &amp; View PDF</a>
+          <a href="<?= BASE_URL ?>/owner/police_verification.php?agreement_id=<?= (int)$a['id'] ?>" class="btn btn-outline btn-sm"><i class="fas fa-shield-alt"></i> Police Form</a>
           <form method="POST" style="margin:0;">
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="renew">

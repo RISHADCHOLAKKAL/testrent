@@ -44,4 +44,5 @@ const LIFECYCLE_STATUSES = [
 require_once __DIR__ . '/database.php';
 require_once ROOT_PATH . '/includes/security.php';
 require_once ROOT_PATH . '/includes/auth_guard.php';
+require_once ROOT_PATH . '/includes/i18n.php';
 

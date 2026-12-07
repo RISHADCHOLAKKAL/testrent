@@ -29,6 +29,8 @@ $tickets = $pdo->prepare('SELECT mt.*, p.title AS property_title, u.full_name AS
 $tickets->execute([$uid]);
 $list = $tickets->fetchAll();
 
+$providers = $pdo->query('SELECT name, category, phone FROM service_providers ORDER BY is_verified DESC, rating DESC')->fetchAll();
+
 $dashSection = 'owner';
 $activeMenu = 'maintenance';
 $pageTitle = 'Maintenance Tickets – Smart Home';
@@ -58,7 +60,15 @@ require_once ROOT_PATH . '/includes/header.php';
               <?php foreach (['Open','In Progress','Resolved','Rejected'] as $s): ?><option <?= $t['status']===$s?'selected':'' ?>><?= e($s) ?></option><?php endforeach; ?>
             </select>
           </div>
-          <div><label class="form-label">Technician Name</label><input type="text" name="technician_name" class="form-control" value="<?= e($t['technician_name']) ?>"></div>
+          <div>
+            <label class="form-label">Technician Name</label>
+            <input type="text" name="technician_name" class="form-control" list="providerList" value="<?= e($t['technician_name']) ?>" placeholder="Type or pick verified tech">
+            <datalist id="providerList">
+              <?php foreach ($providers as $sp): ?>
+                <option value="<?= e($sp['name']) ?> (<?= e($sp['phone']) ?>)"><?= e($sp['category']) ?></option>
+              <?php endforeach; ?>
+            </datalist>
+          </div>
           <div><label class="form-label">Actual Cost (₹)</label><input type="number" name="actual_cost" class="form-control" value="<?= e((string)$t['actual_cost']) ?>"></div>
           <div><label class="form-label">Resolution Notes</label><input type="text" name="resolution_notes" class="form-control" value="<?= e($t['resolution_notes']) ?>"></div>
           <button type="submit" class="btn btn-primary btn-sm">Update Ticket</button>

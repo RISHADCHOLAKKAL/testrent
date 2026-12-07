@@ -1,17 +1,22 @@
 <?php
 /**
- * Shared Header & Navigation Bar
+ * Shared Header & Navigation Bar (GreenNest v2.0 + PWA + Dark Mode + EN/ML)
  */
 $currentUser = current_user();
 $unreadNotif = $currentUser ? get_unread_notifications_count((int)$currentUser['id']) : 0;
 $pageTitle = $pageTitle ?? APP_NAME . ' – ' . APP_TAGLINE;
+$curLang = current_lang();
+$otherLang = $curLang === 'en' ? 'ml' : 'en';
+$langUrl = strtok($_SERVER['REQUEST_URI'] ?? '', '?') . '?' . http_build_query(array_merge($_GET, ['lang' => $otherLang]));
 ?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="<?= e($curLang) ?>">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#214E3D">
   <title><?= e($pageTitle) ?></title>
+  <link rel="manifest" href="<?= BASE_URL ?>/manifest.json">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -19,6 +24,10 @@ $pageTitle = $pageTitle ?? APP_NAME . ' – ' . APP_TAGLINE;
   <?php if (!empty($loadLeaflet)): ?>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <?php endif; ?>
+  <?php if (!empty($loadPannellum)): ?>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.css">
+    <script src="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js"></script>
   <?php endif; ?>
   <?php if (!empty($loadCharts)): ?>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -37,15 +46,22 @@ $pageTitle = $pageTitle ?? APP_NAME . ' – ' . APP_TAGLINE;
     </a>
 
     <ul class="nav-links" id="navLinks">
-      <li><a href="<?= BASE_URL ?>/index.php">Home</a></li>
-      <li><a href="<?= BASE_URL ?>/public/browse.php">Browse Properties</a></li>
-      <li><a href="<?= BASE_URL ?>/public/compare.php">Compare</a></li>
-      <li><a href="<?= BASE_URL ?>/public/calculators.php">Calculators &amp; AI</a></li>
-      <li><a href="<?= BASE_URL ?>/public/about.php">About</a></li>
-      <li><a href="<?= BASE_URL ?>/public/contact.php">Contact</a></li>
+      <li><a href="<?= BASE_URL ?>/index.php"><?= e(t('nav_home')) ?></a></li>
+      <li><a href="<?= BASE_URL ?>/public/browse.php"><?= e(t('nav_browse')) ?></a></li>
+      <li><a href="<?= BASE_URL ?>/public/compare.php"><?= e(t('nav_compare')) ?></a></li>
+      <li><a href="<?= BASE_URL ?>/public/services.php"><?= e(t('nav_services')) ?></a></li>
+      <li><a href="<?= BASE_URL ?>/public/calculators.php"><?= e(t('nav_calc')) ?></a></li>
+      <li><a href="<?= BASE_URL ?>/public/about.php"><?= e(t('nav_about')) ?></a></li>
     </ul>
 
     <div class="nav-actions">
+      <a href="<?= e($langUrl) ?>" class="btn btn-outline btn-sm" title="Switch Language">
+        <?= $curLang === 'en' ? 'മലയാളം' : 'English' ?>
+      </a>
+      <button type="button" id="themeToggle" class="btn btn-outline btn-sm" title="Toggle Dark/Light Mode">
+        <i class="fas fa-moon"></i>
+      </button>
+
       <?php if ($currentUser): ?>
         <a href="<?= BASE_URL ?>/auth/notifications.php" class="btn btn-outline btn-sm" title="Notifications">
           <i class="fas fa-bell"></i>
@@ -54,18 +70,22 @@ $pageTitle = $pageTitle ?? APP_NAME . ' – ' . APP_TAGLINE;
           <?php endif; ?>
         </a>
         <?php if ($currentUser['role'] === 'admin'): ?>
-          <a href="<?= BASE_URL ?>/admin/index.php" class="btn btn-primary btn-sm">Admin Panel</a>
+          <a href="<?= BASE_URL ?>/admin/index.php" class="btn btn-forest btn-sm"><?= e(t('admin_panel')) ?></a>
+        <?php elseif (user_can_act_as($currentUser, 'owner') && user_can_act_as($currentUser, 'tenant')): ?>
+          <div class="pill-tabs no-print">
+            <a href="<?= BASE_URL ?>/owner/index.php" class="pill-tab <?= str_contains($_SERVER['PHP_SELF'] ?? '', '/owner/') ? 'active' : '' ?>">Owner</a>
+            <a href="<?= BASE_URL ?>/tenant/index.php" class="pill-tab <?= str_contains($_SERVER['PHP_SELF'] ?? '', '/tenant/') ? 'active' : '' ?>">Tenant</a>
+          </div>
         <?php elseif (user_can_act_as($currentUser, 'owner')): ?>
-          <a href="<?= BASE_URL ?>/owner/index.php" class="btn btn-primary btn-sm">Owner Hub</a>
+          <a href="<?= BASE_URL ?>/owner/index.php" class="btn btn-forest btn-sm"><?= e(t('owner_hub')) ?></a>
+        <?php else: ?>
+          <a href="<?= BASE_URL ?>/tenant/index.php" class="btn btn-forest btn-sm"><?= e(t('tenant_hub')) ?></a>
         <?php endif; ?>
-        <?php if (user_can_act_as($currentUser, 'tenant') && $currentUser['role'] !== 'admin'): ?>
-          <a href="<?= BASE_URL ?>/tenant/index.php" class="btn btn-outline btn-sm">Tenant Hub</a>
-        <?php endif; ?>
-        <a href="<?= BASE_URL ?>/auth/profile.php" class="btn btn-outline btn-sm"><i class="fas fa-user"></i></a>
+        <a href="<?= BASE_URL ?>/auth/profile.php" class="btn btn-outline btn-sm" title="Profile"><i class="fas fa-user"></i></a>
         <a href="<?= BASE_URL ?>/auth/logout.php" class="btn btn-outline btn-sm" title="Logout"><i class="fas fa-sign-out-alt"></i></a>
       <?php else: ?>
-        <a href="<?= BASE_URL ?>/auth/login.php" class="btn btn-outline btn-sm">Sign In</a>
-        <a href="<?= BASE_URL ?>/auth/register.php" class="btn btn-primary btn-sm">Get Started</a>
+        <a href="<?= BASE_URL ?>/auth/login.php" class="btn btn-outline btn-sm"><?= e(t('sign_in')) ?></a>
+        <a href="<?= BASE_URL ?>/auth/register.php" class="btn btn-primary btn-sm"><?= e(t('get_started')) ?></a>
       <?php endif; ?>
       <button class="nav-toggle" id="navToggle" aria-label="Toggle Menu"><i class="fas fa-bars"></i></button>
     </div>
@@ -84,4 +104,3 @@ if (!empty($flashes)):
   <?php endforeach; ?>
 </div>
 <?php endif; ?>
-

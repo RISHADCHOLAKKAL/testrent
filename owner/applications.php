@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../config/config.php';
+require_once ROOT_PATH . '/classes/TrustScore.php';
 $user = require_role('owner');
 $pdo = getDB();
 $uid = (int)$user['id'];
@@ -83,10 +84,16 @@ require_once ROOT_PATH . '/includes/header.php';
       <table class="data-table">
         <thead><tr><th>Property</th><th>Applicant</th><th>Employment / Income</th><th>Move-in</th><th>Status</th><th>Decision</th></tr></thead>
         <tbody>
-          <?php foreach ($apps as $a): ?>
+          <?php foreach ($apps as $a):
+            $ts = TrustScore::calculate($pdo, (int)$a['tenant_id']);
+          ?>
             <tr>
               <td><?= e($a['property_title']) ?></td>
-              <td><strong><?= e($a['tenant_name']) ?></strong><br><small><?= (int)$a['occupants_count'] ?> occupant(s)</small></td>
+              <td>
+                <strong><?= e($a['tenant_name']) ?></strong>
+                <span class="badge badge-<?= e($ts['badge']) ?>" style="margin-left:4px;">Trust: <?= (int)$ts['score'] ?>/100</span>
+                <br><small><?= (int)$a['occupants_count'] ?> occupant(s)</small>
+              </td>
               <td><?= e($a['employment_info']) ?><br><small><?= format_inr($a['monthly_income']) ?>/mo</small></td>
               <td><?= e($a['expected_move_in_date']) ?></td>
               <td><span class="badge badge-info"><?= e($a['status']) ?></span></td>

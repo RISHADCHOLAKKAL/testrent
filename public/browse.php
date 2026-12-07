@@ -219,6 +219,13 @@ require_once ROOT_PATH . '/includes/header.php';
 
     <!-- Results + Map -->
     <div>
+      <!-- AI Natural Language Search Bar -->
+      <form id="browseNlForm" class="ai-nl-bar" style="margin-top:0;margin-bottom:18px;">
+        <i class="fas fa-sparkles" style="color:var(--coral);"></i>
+        <input type="text" id="browseNlInput" value="<?= e($_GET['nl'] ?? '') ?>" placeholder="<?= e(t('ai_search_ph')) ?>">
+        <button type="submit" class="btn btn-primary btn-sm"><?= e(t('ai_search_btn')) ?></button>
+      </form>
+
       <div id="mapContainer" class="card" style="display:none;margin-bottom:20px;padding:10px;">
         <div id="browseMap" style="height:380px;border-radius:8px;"></div>
       </div>
@@ -236,11 +243,19 @@ let mapMarkers = [];
 
 async function loadProperties(page = 1) {
   currentPage = page;
+  const grid = document.getElementById('resultsGrid');
+  grid.innerHTML = '<div class="skeleton-card"></div><div class="skeleton-card"></div><div class="skeleton-card"></div>';
+
   const form = document.getElementById('filterForm');
   const fd = new FormData(form);
   const params = new URLSearchParams();
   for (const [k, v] of fd.entries()) {
     if (v !== '') params.append(k, v);
+  }
+  // Carry URL params from NL search if form fields aren't set yet
+  const urlParams = new URLSearchParams(window.location.search);
+  for (const [k, v] of urlParams.entries()) {
+    if (!params.has(k) && k !== 'nl' && v !== '') params.set(k, v);
   }
   params.set('sort', document.getElementById('sortSelect').value);
   params.set('page', page);
@@ -270,7 +285,7 @@ function renderResults(data) {
   }
 
   grid.innerHTML = data.properties.map(p => `
-    <div class="prop-card">
+    <div class="prop-card reveal visible">
       <div class="prop-img-wrap">
         <a href="${SmartHome.baseUrl}/public/property_details.php?id=${p.id}">
           <img src="${p.image_url}" alt="${p.title}">
@@ -280,20 +295,22 @@ function renderResults(data) {
       </div>
       <div class="prop-body">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <div class="prop-price">₹${Number(p.monthly_rent).toLocaleString('en-IN')}<span>/month</span></div>
+          <div class="prop-price">₹${Number(p.monthly_rent).toLocaleString('en-IN')}<span>/mo</span></div>
           ${p.is_verified_owner == 1 ? '<span class="badge badge-success">Verified</span>' : ''}
         </div>
         <a href="${SmartHome.baseUrl}/public/property_details.php?id=${p.id}" class="prop-title">${p.title}</a>
-        <div class="prop-loc"><i class="fas fa-map-marker-alt"></i> ${p.locality}, ${p.district}</div>
+        <div class="prop-loc"><i class="fas fa-map-marker-alt" style="color:var(--coral);"></i> ${p.locality}, ${p.district}</div>
         <div class="prop-meta">
           <span><i class="fas fa-bed"></i> ${p.bedrooms} BHK</span>
           <span><i class="fas fa-bath"></i> ${p.bathrooms} Bath</span>
           <span><i class="fas fa-ruler-combined"></i> ${p.built_up_area} sqft</span>
-          <button type="button" onclick="SmartHome.toggleCompare(${p.id})" class="btn btn-outline btn-sm" style="margin-left:auto;padding:3px 8px;font-size:0.75rem;">+ Compare</button>
+          <button type="button" onclick="SmartHome.toggleCompare(${p.id})" class="btn btn-outline btn-sm" style="margin-left:auto;padding:3px 9px;font-size:0.74rem;">+ Compare</button>
         </div>
+        <a href="${SmartHome.baseUrl}/public/property_details.php?id=${p.id}" class="btn btn-primary btn-sm" style="width:100%;">View Details &rarr;</a>
       </div>
     </div>
   `).join('');
+  SmartHome.initCardTilt();
 
   let pagHtml = '';
   for (let i = 1; i <= data.total_pages; i++) {
@@ -335,6 +352,18 @@ document.getElementById('toggleMapBtn').addEventListener('click', () => {
     mapInstance = L.map('browseMap').setView([10.0159, 76.3419], 7);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap' }).addTo(mapInstance);
     loadProperties(currentPage);
+  }
+});
+
+document.getElementById('browseNlForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const q = document.getElementById('browseNlInput').value.trim();
+  if (!q) return;
+  const res = await fetch(`${SmartHome.baseUrl}/api/ai_tools.php?action=nl_search&query=${encodeURIComponent(q)}`);
+  const data = await res.json();
+  if (data.ok && data.filters) {
+    const qs = new URLSearchParams(data.filters).toString();
+    window.location.href = `${SmartHome.baseUrl}/public/browse.php?${qs}&nl=${encodeURIComponent(q)}`;
   }
 });
 

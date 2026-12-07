@@ -20,7 +20,7 @@ $featured = $pdo->query("
     WHERE p.is_expired_hidden = 0 AND p.approval_status = 'approved'
       AND p.lifecycle_status IN ('AVAILABLE', 'VISIT_SCHEDULED', 'AVAILABLE_SOON')
     ORDER BY p.created_at DESC
-    LIMIT 6
+    LIMIT 4
 ")->fetchAll();
 
 $recommended = MLClient::getRecommendations($pdo, $user ? (int)$user['id'] : null, 3);
@@ -29,18 +29,49 @@ $stats = $pdo->query("
     SELECT
       (SELECT COUNT(*) FROM properties WHERE approval_status = 'approved' AND is_expired_hidden = 0) AS total_props,
       (SELECT COUNT(*) FROM properties WHERE lifecycle_status = 'AVAILABLE' AND is_expired_hidden = 0) AS avail_props,
-      (SELECT COUNT(*) FROM users WHERE status = 'active') AS total_users
+      (SELECT COUNT(*) FROM users WHERE status = 'active') AS total_users,
+      (SELECT COUNT(*) FROM service_providers WHERE is_verified = 1) AS total_services
 ")->fetch();
 
 $pageTitle = 'Smart Home – AI-Powered Property Rental & Management';
 require_once ROOT_PATH . '/includes/header.php';
 ?>
-<section class="hero">
+<section class="hero-gn">
   <div class="container">
-    <h1>Find Verified Homes with<br>AI Rent Intelligence</h1>
-    <p>Discover transparent residential rentals across Kerala with KSEB duplicate protection, 4-stage live availability tracking, digital agreements, and Scikit-learn fair rent estimates.</p>
+    <div class="hero-gn-grid">
+      <div>
+        <div class="hero-pill"><i class="fas fa-leaf"></i> <?= e(t('hero_badge')) ?></div>
+        <h1>
+          <?= e(t('hero_title_1')) ?>
+          <span class="coral-text"><?= e(t('hero_title_2')) ?></span>
+        </h1>
+        <p><?= e(t('hero_sub')) ?></p>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;">
+          <a href="<?= BASE_URL ?>/public/browse.php" class="btn btn-primary"><?= e(t('btn_explore')) ?> &rarr;</a>
+          <a href="<?= BASE_URL ?>/tenant/visits.php" class="btn btn-outline"><i class="fas fa-calendar-check"></i> <?= e(t('btn_book_tour')) ?></a>
+        </div>
+      </div>
 
-    <form action="<?= BASE_URL ?>/public/browse.php" method="GET" class="hero-search">
+      <div class="hero-visual-card reveal">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <span class="badge badge-success"><i class="fas fa-shield-alt"></i> KSEB Verified Marketplace</span>
+          <span class="badge badge-coral">AI Fair Rent Ready</span>
+        </div>
+        <div style="background:linear-gradient(135deg,#214E3D,#4F7B66);color:#fff;border-radius:18px;padding:24px;">
+          <div style="font-size:0.84rem;opacity:0.88;">Live Kerala Rental Intelligence</div>
+          <div style="font-size:1.65rem;font-weight:800;margin:6px 0;">Zero Duplicate Listings</div>
+          <p style="font-size:0.88rem;color:#D5E2DB;margin:0 0 16px;">Every property is validated with a unique 13-digit KSEB consumer number and reconfirmed every 15 days.</p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <span class="badge" style="background:rgba(255,255,255,0.18);color:#fff;">360° Tours</span>
+            <span class="badge" style="background:rgba(255,255,255,0.18);color:#fff;">E-Sign PDF</span>
+            <span class="badge" style="background:rgba(255,255,255,0.18);color:#fff;">HRA Receipts</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating Pill Search -->
+    <form action="<?= BASE_URL ?>/public/browse.php" method="GET" class="hero-search-pill">
       <select name="district" class="form-control">
         <option value="">All Districts</option>
         <?php foreach (KERALA_DISTRICTS as $d): ?>
@@ -61,23 +92,87 @@ require_once ROOT_PATH . '/includes/header.php';
         <option value="4">4+ BHK</option>
       </select>
       <input type="number" name="max_rent" class="form-control" placeholder="Max Rent (₹)">
-      <button type="submit" class="btn btn-primary"><i class="fas fa-search"></i> Search</button>
+      <button type="submit" class="btn btn-forest"><i class="fas fa-search"></i> <?= e(t('btn_search')) ?></button>
     </form>
 
-    <div style="display:flex;gap:28px;margin-top:28px;flex-wrap:wrap;font-size:0.95rem;">
-      <div><strong><?= (int)$stats['total_props'] ?></strong> Active Listings</div>
-      <div><strong><?= (int)$stats['avail_props'] ?></strong> Available Now</div>
-      <div><strong><?= (int)$stats['total_users'] ?></strong> Verified Members</div>
-      <div><strong>13-Digit KSEB</strong> Duplicate Blocker</div>
+    <!-- AI Natural Language Search Bar -->
+    <form id="heroNlForm" class="ai-nl-bar">
+      <i class="fas fa-sparkles" style="color:var(--coral);"></i>
+      <input type="text" id="heroNlInput" placeholder="<?= e(t('ai_search_ph')) ?>">
+      <button type="submit" class="btn btn-primary btn-sm"><?= e(t('ai_search_btn')) ?></button>
+    </form>
+
+    <!-- 4-Card KPI Strip -->
+    <div class="grid grid-4" style="margin-top:26px;">
+      <div class="kpi-strip-card reveal">
+        <div class="kpi-circle"><i class="fas fa-home"></i></div>
+        <div><div style="font-size:1.3rem;font-weight:800;" data-count="<?= (int)$stats['total_props'] ?>">0</div><div style="font-size:0.8rem;color:var(--text-muted);">Active Listings</div></div>
+      </div>
+      <div class="kpi-strip-card reveal">
+        <div class="kpi-circle"><i class="fas fa-key"></i></div>
+        <div><div style="font-size:1.3rem;font-weight:800;" data-count="<?= (int)$stats['avail_props'] ?>">0</div><div style="font-size:0.8rem;color:var(--text-muted);">Available Now</div></div>
+      </div>
+      <div class="kpi-strip-card reveal">
+        <div class="kpi-circle"><i class="fas fa-users"></i></div>
+        <div><div style="font-size:1.3rem;font-weight:800;" data-count="<?= (int)$stats['total_users'] ?>">0</div><div style="font-size:0.8rem;color:var(--text-muted);">Verified Members</div></div>
+      </div>
+      <div class="kpi-strip-card reveal">
+        <div class="kpi-circle"><i class="fas fa-tools"></i></div>
+        <div><div style="font-size:1.3rem;font-weight:800;" data-count="<?= (int)$stats['total_services'] ?>">0</div><div style="font-size:0.8rem;color:var(--text-muted);">Verified Technicians</div></div>
+      </div>
     </div>
   </div>
 </section>
 
-<section class="container" style="margin-top:48px;">
+<section class="container" style="margin-top:42px;">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+    <div>
+      <span style="font-size:0.78rem;font-weight:800;color:var(--coral);text-transform:uppercase;letter-spacing:0.06em;">Featured Properties</span>
+      <h2 style="margin:2px 0 0;"><?= e(t('popular_props')) ?></h2>
+    </div>
+    <a href="<?= BASE_URL ?>/public/browse.php" class="btn btn-outline btn-sm"><?= e(t('view_all')) ?> &rarr;</a>
+  </div>
+  <div class="grid grid-4">
+    <?php foreach ($featured as $prop): ?>
+      <?php include ROOT_PATH . '/includes/property_card.php'; ?>
+    <?php endforeach; ?>
+  </div>
+</section>
+
+<section class="container" style="margin-top:52px;">
+  <div class="about-banner reveal">
+    <div>
+      <span class="badge" style="background:rgba(255,255,255,0.16);color:#fff;margin-bottom:10px;">About Smart Home</span>
+      <h2 style="margin:0 0 12px;font-size:2rem;color:#fff;">More Than Property,<br>It's a Home</h2>
+      <p style="color:#D5E2DB;font-size:0.95rem;">We combine transparent Kerala-ready property verification, digital e-signatures, move-in/out deposit protection, and Scikit-learn rent intelligence in one seamless platform.</p>
+      <a href="<?= BASE_URL ?>/public/about.php" class="btn btn-primary" style="margin-top:8px;">Learn More &rarr;</a>
+    </div>
+    <div style="display:grid;gap:12px;">
+      <div class="about-feature-item">
+        <div class="kpi-circle"><i class="fas fa-bolt"></i></div>
+        <div><strong style="color:var(--secondary);">KSEB 13-Digit Duplicate Blocker</strong><div style="font-size:0.83rem;color:var(--text-muted);">Prevents duplicate registrations while keeping numbers masked.</div></div>
+      </div>
+      <div class="about-feature-item">
+        <div class="kpi-circle"><i class="fas fa-file-signature"></i></div>
+        <div><strong style="color:var(--secondary);">Digital E-Sign &amp; Police Verification</strong><div style="font-size:0.83rem;color:var(--text-muted);">Built-in Canvas signature pad and one-click Kerala Police form.</div></div>
+      </div>
+      <div class="about-feature-item">
+        <div class="kpi-circle"><i class="fas fa-receipt"></i></div>
+        <div><strong style="color:var(--secondary);">Razorpay/UPI &amp; HRA Receipts</strong><div style="font-size:0.83rem;color:var(--text-muted);">Instant online rent payment and downloadable HRA tax receipts.</div></div>
+      </div>
+      <div class="about-feature-item">
+        <div class="kpi-circle"><i class="fas fa-robot"></i></div>
+        <div><strong style="color:var(--secondary);">AI Fair Rent &amp; Natural Search</strong><div style="font-size:0.83rem;color:var(--text-muted);">Python Scikit-learn rent predictor and smart NLP search bar.</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="container" style="margin-top:52px;">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
     <div>
       <h2 style="margin:0;">Smart AI Recommendations</h2>
-      <p style="margin:4px 0 0;color:var(--text-muted);font-size:0.92rem;">Personalized matches based on preferences, activity, and locality demand.</p>
+      <p style="margin:4px 0 0;color:var(--text-muted);font-size:0.92rem;">Personalized matches based on your search activity and locality trends.</p>
     </div>
     <a href="<?= BASE_URL ?>/public/browse.php" class="btn btn-outline btn-sm">Explore All &rarr;</a>
   </div>
@@ -88,44 +183,17 @@ require_once ROOT_PATH . '/includes/header.php';
   </div>
 </section>
 
-<section class="container" style="margin-top:52px;">
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-    <div>
-      <h2 style="margin:0;">Latest Verified Properties</h2>
-      <p style="margin:4px 0 0;color:var(--text-muted);font-size:0.92rem;">Reconfirmed every 15 days so you never waste time on stale listings.</p>
-    </div>
-    <a href="<?= BASE_URL ?>/public/browse.php?sort=newest" class="btn btn-outline btn-sm">View All &rarr;</a>
-  </div>
-  <div class="grid grid-3">
-    <?php foreach ($featured as $prop): ?>
-      <?php include ROOT_PATH . '/includes/property_card.php'; ?>
-    <?php endforeach; ?>
-  </div>
-</section>
-
-<section class="container" style="margin-top:56px;">
-  <div class="grid grid-4">
-    <div class="card">
-      <div class="stat-icon" style="background:#dbeafe;color:#1d4ed8;margin-bottom:12px;"><i class="fas fa-bolt"></i></div>
-      <h3 style="margin:0 0 8px;">KSEB Duplicate Blocker</h3>
-      <p style="font-size:0.88rem;color:var(--text-muted);margin:0;">13-digit KSEB consumer number validation prevents fake or duplicate listings while keeping numbers masked.</p>
-    </div>
-    <div class="card">
-      <div class="stat-icon" style="background:#dcfce7;color:#166534;margin-bottom:12px;"><i class="fas fa-brain"></i></div>
-      <h3 style="margin:0 0 8px;">AI Fair Rent Predictor</h3>
-      <p style="font-size:0.88rem;color:var(--text-muted);margin:0;">Python Scikit-learn regression evaluates whether an asking rent is reasonable, high, or a great deal.</p>
-    </div>
-    <div class="card">
-      <div class="stat-icon" style="background:#fef3c7;color:#92400e;margin-bottom:12px;"><i class="fas fa-clipboard-check"></i></div>
-      <h3 style="margin:0 0 8px;">Move-In / Out Condition Log</h3>
-      <p style="font-size:0.88rem;color:var(--text-muted);margin:0;">Document walls, fans, taps, and appliances with photos to prevent deposit disputes.</p>
-    </div>
-    <div class="card">
-      <div class="stat-icon" style="background:#ccfbf1;color:#115e59;margin-bottom:12px;"><i class="fas fa-users"></i></div>
-      <h3 style="margin:0 0 8px;">Roommate Expense Split</h3>
-      <p style="font-size:0.88rem;color:var(--text-muted);margin:0;">Split rent, KSEB bills, water, and internet equally or by custom percentage with settlement tracking.</p>
-    </div>
-  </div>
-</section>
+<script>
+document.getElementById('heroNlForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const q = document.getElementById('heroNlInput').value.trim();
+  if (!q) return;
+  const res = await fetch(`${SmartHome.baseUrl}/api/ai_tools.php?action=nl_search&query=${encodeURIComponent(q)}`);
+  const data = await res.json();
+  if (data.ok && data.filters) {
+    const qs = new URLSearchParams(data.filters).toString();
+    window.location.href = `${SmartHome.baseUrl}/public/browse.php?${qs}&nl=${encodeURIComponent(q)}`;
+  }
+});
+</script>
 <?php require_once ROOT_PATH . '/includes/footer.php'; ?>
-

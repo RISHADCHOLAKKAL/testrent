@@ -1,9 +1,11 @@
 <?php
 require_once __DIR__ . '/../config/config.php';
 require_once ROOT_PATH . '/classes/MLClient.php';
+require_once ROOT_PATH . '/classes/TrustScore.php';
 $user = require_role('tenant');
 $pdo = getDB();
 $uid = (int)$user['id'];
+$trust = TrustScore::calculate($pdo, $uid);
 
 $activeAgr = $pdo->prepare("
     SELECT ra.*, p.title AS property_title, p.district, p.locality
@@ -41,7 +43,14 @@ require_once ROOT_PATH . '/includes/header.php';
 <div class="dash-layout">
   <?php require_once ROOT_PATH . '/includes/dashboard_sidebar.php'; ?>
   <main class="dash-main">
-    <h2 style="margin-top:0;">Welcome, <?= e($user['full_name']) ?></h2>
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
+      <h2 style="margin:0;">Welcome, <?= e($user['full_name']) ?></h2>
+      <div class="card" style="padding:10px 18px;display:flex;align-items:center;gap:12px;">
+        <span style="font-size:0.84rem;color:var(--text-muted);font-weight:700;">Tenant Trust Score:</span>
+        <strong style="font-size:1.25rem;color:var(--primary);" data-count="<?= (int)$trust['score'] ?>" data-suffix="/100">0/100</strong>
+        <span class="badge badge-<?= e($trust['badge']) ?>"><?= e($trust['label']) ?></span>
+      </div>
+    </div>
 
     <div class="grid grid-4" style="margin-bottom:24px;">
       <div class="card stat-card">

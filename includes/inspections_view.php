@@ -120,6 +120,45 @@ require_once ROOT_PATH . '/includes/header.php';
     </form>
     <?php endif; ?>
 
+    <h3>Security Deposit Settlement Calculator</h3>
+    <?php
+    $settleStmt = $pdo->prepare("
+        SELECT ra.id, ra.agreement_code, ra.security_deposit, p.title AS property_title,
+               COALESCE((SELECT SUM(ii.estimated_repair_cost)
+                         FROM property_inspections pi2
+                         JOIN inspection_items ii ON ii.inspection_id = pi2.id
+                         WHERE pi2.agreement_id = ra.id AND pi2.inspection_type = 'move_out'), 0) AS repair_deductions,
+               COALESCE((SELECT SUM(rp.amount + rp.late_fee)
+                         FROM rent_payments rp
+                         WHERE rp.agreement_id = ra.id AND rp.status IN ('pending', 'overdue')), 0) AS unpaid_rent
+        FROM rental_agreements ra
+        JOIN properties p ON p.id = ra.property_id
+        WHERE $col = ?
+        ORDER BY ra.created_at DESC
+    ");
+    $settleStmt->execute([$uid]);
+    $settlements = $settleStmt->fetchAll();
+    ?>
+    <div class="grid grid-2" style="margin-bottom:24px;">
+      <?php foreach ($settlements as $stRow):
+        $dep = (float)$stRow['security_deposit'];
+        $rep = (float)$stRow['repair_deductions'];
+        $unp = (float)$stRow['unpaid_rent'];
+        $refundable = max(0, $dep - $rep - $unp);
+      ?>
+        <div class="card" style="border-left:4px solid var(--coral);">
+          <strong><?= e($stRow['agreement_code']) ?> &bull; <?= e($stRow['property_title']) ?></strong>
+          <div style="margin-top:10px;font-size:0.9rem;display:grid;gap:4px;">
+            <div>Initial Security Deposit: <strong><?= format_inr($dep) ?></strong></div>
+            <div style="color:var(--danger);">Move-Out Repair Deductions: - <?= format_inr($rep) ?></div>
+            <div style="color:var(--warning);">Unpaid Rent / Late Fees: - <?= format_inr($unp) ?></div>
+            <hr style="border:none;border-top:1px solid var(--border);margin:6px 0;">
+            <div style="font-size:1.1rem;font-weight:800;color:var(--success);">Refundable Balance: <?= format_inr($refundable) ?></div>
+          </div>
+        </div>
+      <?php endforeach; ?>
+    </div>
+
     <h3>Recorded Inspections &amp; Damage Reports</h3>
     <?php foreach ($inspList as $in):
       $items = $pdo->prepare('SELECT * FROM inspection_items WHERE inspection_id = ?');

@@ -54,6 +54,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $dupOfId = (int)$ad['id'];
         }
 
+        $videoReelPath = null;
+        if (!empty($_FILES['video_reel']['name'])) {
+            $vUp = upload_file($_FILES['video_reel'], 'properties', ['video/mp4' => 'mp4', 'video/webm' => 'webm'], 20971520);
+            if ($vUp['ok']) $videoReelPath = $vUp['path'];
+        }
+
         $pdo->beginTransaction();
         try {
             $stmt = $pdo->prepare('
@@ -62,14 +68,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     full_address, district, municipality, panchayat, locality, pincode,
                     latitude, longitude, monthly_rent, advance_amount, bedrooms, bathrooms, balconies,
                     floor_number, total_floors, built_up_area, land_area, furnishing_status, parking_availability,
-                    car_parking_accessible, video_tour_url, available_date, property_rules, contact_preference, visiting_hours,
+                    car_parking_accessible, video_tour_url, panorama_360_url, video_reel_path, available_date, property_rules, contact_preference, visiting_hours,
                     kseb_consumer_number, water_source, summer_water_availability, flood_risk, landslide_risk,
                     road_accessibility, electricity_backup, internet_availability, waste_management, solar_power,
                     pet_policy, bachelor_policy, family_only_policy, student_policy, gate_closing_time, security_facilities,
                     lifecycle_status, approval_status, is_suspicious, suspicious_reason, is_duplicate_flagged, duplicate_of_id,
                     last_confirmed_at, expires_at
                 ) VALUES (
-                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), DATE_ADD(NOW(), INTERVAL ? DAY)
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), DATE_ADD(NOW(), INTERVAL ? DAY)
                 )
             ');
             $stmt->execute([
@@ -82,6 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_POST['land_area'] !== '' ? (float)$_POST['land_area'] : null,
                 $_POST['furnishing_status'] ?? 'Unfurnished', $_POST['parking_availability'] ?? 'None',
                 isset($_POST['car_parking_accessible']) ? 1 : 0, trim($_POST['video_tour_url'] ?? ''),
+                trim($_POST['panorama_360_url'] ?? ''), $videoReelPath,
                 $_POST['available_date'] ?: date('Y-m-d'), trim($_POST['property_rules'] ?? ''),
                 $_POST['contact_preference'] ?? 'Chat & Phone', trim($_POST['visiting_hours'] ?? '10:00 AM - 6:00 PM'),
                 $kseb, $_POST['water_source'] ?? 'Pipeline', $_POST['summer_water_availability'] ?? 'Adequate',
@@ -176,7 +183,13 @@ require_once ROOT_PATH . '/includes/header.php';
         <div class="form-group"><label class="form-label">Monthly Rent (₹) *</label><input type="number" name="monthly_rent" class="form-control" required></div>
         <div class="form-group"><label class="form-label">Advance Amount (₹)</label><input type="number" name="advance_amount" class="form-control" value="0"></div>
       </div>
-      <div class="form-group"><label class="form-label">Description *</label><textarea name="description" class="form-control" rows="3" required></textarea></div>
+      <div class="form-group">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <label class="form-label" style="margin:0;">Description *</label>
+          <button type="button" id="aiWriteDescBtn" class="btn btn-accent btn-sm"><i class="fas fa-magic"></i> AI Auto-Write Description</button>
+        </div>
+        <textarea name="description" id="propDescField" class="form-control" rows="3" required></textarea>
+      </div>
 
       <h3>Location &amp; Coordinates</h3>
       <div class="grid grid-4">
@@ -268,6 +281,10 @@ require_once ROOT_PATH . '/includes/header.php';
         </div>
       </div>
 
+      <div class="grid grid-2">
+        <div class="form-group"><label class="form-label">360° Panorama Image URL (Pannellum)</label><input type="url" name="panorama_360_url" class="form-control" placeholder="https://pannellum.org/images/alma.jpg"></div>
+        <div class="form-group"><label class="form-label">Short Vertical Video Reel (MP4/WebM)</label><input type="file" name="video_reel" accept="video/mp4,video/webm" class="form-control"></div>
+      </div>
       <div class="form-group"><label class="form-label">Property Rules</label><textarea name="property_rules" class="form-control" rows="2"></textarea></div>
       <div class="form-group"><label class="form-label">Property Images (JPG/PNG/WebP)</label><input type="file" name="images[]" multiple accept="image/*" class="form-control"></div>
 
@@ -275,5 +292,30 @@ require_once ROOT_PATH . '/includes/header.php';
     </form>
   </main>
 </div>
+<script>
+document.getElementById('aiWriteDescBtn')?.addEventListener('click', async () => {
+  const form = document.querySelector('form');
+  const payload = {
+    property_type: form.property_type.value,
+    bedrooms: form.bedrooms.value,
+    built_up_area: form.built_up_area.value,
+    locality: form.locality.value,
+    district: form.district.value,
+    furnishing_status: form.furnishing_status.value,
+    water_source: form.water_source.value,
+    parking_availability: form.parking_availability.value
+  };
+  const res = await fetch(`${SmartHome.baseUrl}/api/ai_tools.php?action=generate_description`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (data.ok && data.description) {
+    document.getElementById('propDescField').value = data.description;
+    SmartHome.toast('AI description generated!');
+  }
+});
+</script>
 <?php require_once ROOT_PATH . '/includes/footer.php'; ?>
 

@@ -31,7 +31,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $recStmt->execute([$recId, $uid]);
         if ($rec = $recStmt->fetch()) {
             $pdo->beginTransaction();
-            $pdo->prepare('UPDATE payment_records SET status = ?, verified_by = ?, verified_at = NOW() WHERE id = ?')->execute([$decision, $uid, $recId]);
+            $recNo = ($decision === 'verified') ? ('HRA-' . date('Y') . '-' . str_pad((string)$rec['rent_payment_id'], 4, '0', STR_PAD_LEFT)) : null;
+            $pdo->prepare('UPDATE payment_records SET status = ?, receipt_number = COALESCE(receipt_number, ?), verified_by = ?, verified_at = NOW() WHERE id = ?')->execute([$decision, $recNo, $uid, $recId]);
             $newRentStatus = ($decision === 'verified') ? 'paid' : 'pending';
             $pdo->prepare('UPDATE rent_payments SET status = ?, paid_at = IF(?="paid", NOW(), NULL) WHERE id = ?')->execute([$newRentStatus, $newRentStatus, $rec['rent_payment_id']]);
             add_notification($pdo, (int)$rec['tenant_id'], 'rent', 'Payment ' . ucfirst($decision), 'Your rent payment reference ' . $rec['transaction_ref'] . ' was ' . $decision, 'tenant/rent.php');
@@ -105,6 +106,9 @@ require_once ROOT_PATH . '/includes/header.php';
               <td>
                 <?php if ($r['record_id']): ?>
                   <div><?= e($r['payment_method']) ?>: <code><?= e($r['transaction_ref']) ?></code> (<?= e($r['rec_status']) ?>)</div>
+                  <?php if ($r['status'] === 'paid'): ?>
+                    <a href="<?= BASE_URL ?>/tenant/rent_receipt.php?id=<?= (int)$r['id'] ?>" class="btn btn-outline btn-sm" style="margin-top:4px;">HRA Receipt</a>
+                  <?php endif; ?>
                   <?php if ($r['rec_status'] === 'submitted'): ?>
                     <form method="POST" style="display:flex;gap:4px;margin-top:4px;">
                       <?= csrf_field() ?>

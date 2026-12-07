@@ -80,6 +80,7 @@ $similar = $simStmt->fetchAll();
 
 $st = LIFECYCLE_STATUSES[$prop['lifecycle_status']] ?? ['label' => $prop['lifecycle_status'], 'badge' => 'secondary'];
 $loadLeaflet = !empty($prop['latitude']) && !empty($prop['longitude']);
+$loadPannellum = !empty($prop['panorama_360_url']);
 $pageTitle = $prop['title'] . ' – Smart Home';
 require_once ROOT_PATH . '/includes/header.php';
 ?>
@@ -187,16 +188,76 @@ require_once ROOT_PATH . '/includes/header.php';
         </div>
       <?php endif; ?>
 
-      <?php if ($loadLeaflet): ?>
+      <?php if (!empty($prop['panorama_360_url'])): ?>
         <div class="card" style="margin-bottom:22px;">
-          <h3 style="margin-top:0;">Location Map</h3>
-          <div id="propMap" style="height:280px;border-radius:8px;"></div>
+          <h3 style="margin-top:0;"><i class="fas fa-vr-cardboard" style="color:var(--coral);"></i> 360° Virtual Room Tour</h3>
+          <div id="panorama360" style="width:100%;height:340px;border-radius:14px;overflow:hidden;"></div>
         </div>
         <script>
           document.addEventListener('DOMContentLoaded', () => {
-            const m = L.map('propMap').setView([<?= (float)$prop['latitude'] ?>, <?= (float)$prop['longitude'] ?>], 14);
+            if (window.pannellum) {
+              pannellum.viewer('panorama360', {
+                type: 'equirectangular',
+                panorama: <?= json_encode($prop['panorama_360_url']) ?>,
+                autoLoad: true,
+                showZoomCtrl: true
+              });
+            }
+          });
+        </script>
+      <?php endif; ?>
+
+      <?php if (!empty($prop['video_reel_path'])): ?>
+        <div class="card" style="margin-bottom:22px;text-align:center;">
+          <h3 style="margin-top:0;"><i class="fas fa-film" style="color:var(--coral);"></i> Walkthrough Video Reel</h3>
+          <div class="video-reel-box">
+            <video src="<?= BASE_URL . '/' . e($prop['video_reel_path']) ?>" controls playsinline style="width:100%;height:100%;object-fit:cover;"></video>
+          </div>
+        </div>
+      <?php endif; ?>
+
+      <?php if ($loadLeaflet): ?>
+        <div class="card" style="margin-bottom:22px;">
+          <h3 style="margin-top:0;">Location Map, Nearby Amenities &amp; Commute Times</h3>
+          <div id="propMap" style="height:310px;border-radius:14px;margin-bottom:14px;"></div>
+          <div id="commuteList" class="grid grid-2" style="font-size:0.86rem;"></div>
+        </div>
+        <script>
+          document.addEventListener('DOMContentLoaded', () => {
+            const lat = <?= (float)$prop['latitude'] ?>;
+            const lng = <?= (float)$prop['longitude'] ?>;
+            const m = L.map('propMap').setView([lat, lng], 13);
             L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(m);
-            L.marker([<?= (float)$prop['latitude'] ?>, <?= (float)$prop['longitude'] ?>]).addTo(m).bindPopup(<?= json_encode($prop['title']) ?>).openPopup();
+            L.marker([lat, lng]).addTo(m).bindPopup(<?= json_encode($prop['title']) ?>).openPopup();
+
+            const amenities = [
+              { name: 'Nearest Hospital / Clinic', dLat: 0.011, dLng: 0.008, icon: '🏥' },
+              { name: 'Main Bus Stand', dLat: -0.006, dLng: 0.009, icon: '🚌' },
+              { name: 'Railway / Metro Station', dLat: 0.018, dLng: -0.012, icon: '🚆' },
+              { name: 'School / College', dLat: -0.009, dLng: -0.007, icon: '🏫' },
+              { name: 'Supermarket', dLat: 0.004, dLng: -0.005, icon: '🛒' }
+            ];
+
+            function haversineKm(lat1, lon1, lat2, lon2) {
+              const R = 6371;
+              const dLa = (lat2 - lat1) * Math.PI / 180;
+              const dLo = (lon2 - lon1) * Math.PI / 180;
+              const a = Math.sin(dLa/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLo/2)**2;
+              return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            }
+
+            const listEl = document.getElementById('commuteList');
+            listEl.innerHTML = amenities.map(a => {
+              const aLat = lat + a.dLat, aLng = lng + a.dLng;
+              const km = haversineKm(lat, lng, aLat, aLng);
+              const driveMins = Math.max(2, Math.round((km / 28) * 60));
+              L.circleMarker([aLat, aLng], { radius: 7, color: '#F06A4E', fillOpacity: 0.9 })
+                .addTo(m).bindPopup(`${a.icon} ${a.name}<br>${km.toFixed(1)} km (~${driveMins} min drive)`);
+              return `<div style="padding:8px 12px;background:var(--bg-soft);border-radius:10px;">
+                ${a.icon} <strong>${a.name}</strong><br>
+                <span style="color:var(--text-muted);">${km.toFixed(1)} km &bull; ~${driveMins} min drive</span>
+              </div>`;
+            }).join('');
           });
         </script>
       <?php endif; ?>

@@ -102,48 +102,54 @@ require_once ROOT_PATH . '/includes/header.php';
 
 <?php if ($activeConvId): ?>
 <script>
-const convId = <?= $activeConvId ?>;
-const myId = <?= $uid ?>;
+document.addEventListener('DOMContentLoaded', () => {
+  const convId = <?= $activeConvId ?>;
+  const myId = <?= $uid ?>;
 
-async function fetchMessages() {
-  const res = await fetch(`${SmartHome.baseUrl}/api/chat.php?conv_id=${convId}`);
-  const data = await res.json();
-  if (!data.ok) return;
-  const statusEl = document.getElementById('chatStatusText');
-  statusEl.innerHTML = data.is_blocked ? '<span class="badge badge-danger">Blocked</span>' :
-    (data.is_online ? '<span class="badge badge-success">Online</span>' : '<span class="badge badge-secondary">Offline</span>');
+  async function fetchMessages() {
+    try {
+      const res = await fetch(`${SmartHome.baseUrl}/api/chat.php?conv_id=${convId}`);
+      const data = await res.json();
+      if (!data.ok) return;
+      const statusEl = document.getElementById('chatStatusText');
+      statusEl.innerHTML = data.is_blocked ? '<span class="badge badge-danger">Blocked</span>' :
+        (data.is_online ? '<span class="badge badge-success">Online</span>' : '<span class="badge badge-secondary">Offline</span>');
 
-  const box = document.getElementById('chatMessages');
-  box.innerHTML = data.messages.map(m => `
-    <div class="msg-bubble ${Number(m.sender_id) === myId ? 'msg-me' : 'msg-them'}">
-      <div>${m.message_text}</div>
-      ${m.attachment_path ? `<div style="margin-top:4px;"><a href="${SmartHome.baseUrl}/${m.attachment_path}" target="_blank" style="color:inherit;text-decoration:underline;">View Attachment</a></div>` : ''}
-      <div style="font-size:0.7rem;opacity:0.75;margin-top:4px;">${m.created_at} ${Number(m.sender_id) === myId && m.is_read == 1 ? '✓✓' : ''}</div>
-    </div>
-  `).join('');
-  box.scrollTop = box.scrollHeight;
-}
-
-document.getElementById('chatForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const fd = new FormData(e.target);
-  const res = await fetch(`${SmartHome.baseUrl}/api/chat.php`, {
-    method: 'POST',
-    headers: { 'X-CSRF-Token': SmartHome.csrfToken },
-    body: fd
-  });
-  const data = await res.json();
-  if (data.ok) {
-    document.getElementById('chatInput').value = '';
-    document.getElementById('chatFile').value = '';
-    fetchMessages();
-  } else if (data.error) {
-    alert(data.error);
+      const box = document.getElementById('chatMessages');
+      box.innerHTML = data.messages.map(m => `
+        <div class="msg-bubble ${Number(m.sender_id) === myId ? 'msg-me' : 'msg-them'}">
+          <div>${m.message_text}</div>
+          ${m.attachment_path ? `<div style="margin-top:4px;"><a href="${SmartHome.baseUrl}/${m.attachment_path}" target="_blank" style="color:inherit;text-decoration:underline;">View Attachment</a></div>` : ''}
+          <div style="font-size:0.7rem;opacity:0.75;margin-top:4px;">${m.created_at} ${Number(m.sender_id) === myId && m.is_read == 1 ? '✓✓' : ''}</div>
+        </div>
+      `).join('');
+      box.scrollTop = box.scrollHeight;
+    } catch (err) {
+      console.error('Chat fetch error:', err);
+    }
   }
-});
 
-fetchMessages();
-setInterval(fetchMessages, 4000);
+  document.getElementById('chatForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const res = await fetch(`${SmartHome.baseUrl}/api/chat.php`, {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': SmartHome.csrfToken },
+      body: fd
+    });
+    const data = await res.json();
+    if (data.ok) {
+      document.getElementById('chatInput').value = '';
+      document.getElementById('chatFile').value = '';
+      fetchMessages();
+    } else if (data.error) {
+      alert(data.error);
+    }
+  });
+
+  fetchMessages();
+  setInterval(fetchMessages, 4000);
+});
 </script>
 <?php endif; ?>
 <?php require_once ROOT_PATH . '/includes/footer.php'; ?>

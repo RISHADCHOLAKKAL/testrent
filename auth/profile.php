@@ -30,8 +30,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
-        $pdo->prepare('UPDATE users SET full_name = ?, can_be_owner = ?, can_be_tenant = ? WHERE id = ?')
-            ->execute([$fullName, $canOwner, $canTenant, $uid]);
+        $pdo->prepare('UPDATE users SET full_name = ?, pan_number = ?, can_be_owner = ?, can_be_tenant = ? WHERE id = ?')
+            ->execute([$fullName, strtoupper(trim($_POST['pan_number'] ?? '')), $canOwner, $canTenant, $uid]);
         $pdo->prepare('UPDATE user_profiles SET profile_photo = ?, district = ?, locality = ?, address = ?, pincode = ?, occupation = ?, bio = ? WHERE user_id = ?')
             ->execute([$photoPath, $district, $locality, $address, $pincode, $occupation, $bio, $uid]);
         flash_set('success', 'Profile updated successfully.');
@@ -113,9 +113,15 @@ require_once ROOT_PATH . '/includes/header.php';
               </div>
             </div>
           </div>
-          <div class="form-group">
-            <label class="form-label">Full Name</label>
-            <input type="text" name="full_name" class="form-control" value="<?= e($user['full_name']) ?>" required>
+          <div class="grid grid-2">
+            <div class="form-group">
+              <label class="form-label">Full Name</label>
+              <input type="text" name="full_name" class="form-control" value="<?= e($user['full_name']) ?>" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label">PAN Number (for HRA Receipts)</label>
+              <input type="text" name="pan_number" class="form-control" maxlength="10" placeholder="ABCDE1234F" value="<?= e($user['pan_number'] ?? '') ?>">
+            </div>
           </div>
           <div class="grid grid-2">
             <div class="form-group">

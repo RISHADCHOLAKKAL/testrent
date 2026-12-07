@@ -186,5 +186,79 @@ class MLClient
         }
         return $rows;
     }
+
+    public static function parseNaturalLanguageSearch(string $query): array
+    {
+        $api = self::post('/nl_search', ['query' => $query]);
+        if ($api && !empty($api['filters'])) {
+            return $api['filters'];
+        }
+
+        // PHP NLP Fallback
+        $q = strtolower(trim($query));
+        $filters = [];
+        if (preg_match('/(\d+)\s*bhk/', $q, $m)) {
+            $filters['bedrooms'] = (int)$m[1];
+        }
+        if (preg_match('/(?:under|below|max|<|upto)\s*(?:rs\.?|₹)?\s*(\d+(?:\.\d+)?)\s*(k)?/', $q, $m)) {
+            $val = (float)$m[1];
+            if (!empty($m[2])) $val *= 1000;
+            $filters['max_rent'] = (int)$val;
+        }
+        foreach (PROPERTY_TYPES as $pt) {
+            if (str_contains($q, strtolower($pt))) {
+                $filters['property_type'] = $pt;
+                break;
+            }
+        }
+        foreach (KERALA_DISTRICTS as $d) {
+            if (str_contains($q, strtolower($d))) {
+                $filters['district'] = $d;
+                break;
+            }
+        }
+        $locMap = [
+            'kakkanad' => 'Ernakulam', 'edappally' => 'Ernakulam', 'kochi' => 'Ernakulam',
+            'kowdiar' => 'Thiruvananthapuram', 'kazhakkoottam' => 'Thiruvananthapuram',
+            'nellikkode' => 'Kozhikode', 'punkunnam' => 'Thrissur', 'kalpetta' => 'Wayanad',
+        ];
+        foreach ($locMap as $loc => $dist) {
+            if (str_contains($q, $loc)) {
+                $filters['locality'] = ucfirst($loc);
+                $filters['district'] = $filters['district'] ?? $dist;
+                break;
+            }
+        }
+        if (str_contains($q, 'well')) $filters['water_source'] = 'Well';
+        elseif (str_contains($q, 'borewell')) $filters['water_source'] = 'Borewell';
+        elseif (str_contains($q, 'pipeline')) $filters['water_source'] = 'Pipeline';
+
+        if (str_contains($q, 'family')) $filters['family_only'] = '1';
+        if (str_contains($q, 'bachelor')) $filters['bachelor_policy'] = '1';
+        if (str_contains($q, 'student')) $filters['student_policy'] = '1';
+        if (str_contains($q, 'pet')) $filters['pet_policy'] = '1';
+        if (str_contains($q, 'furnished')) {
+            $filters['furnishing_status'] = str_contains($q, 'fully') ? 'Fully-Furnished' : 'Semi-Furnished';
+        }
+        return $filters;
+    }
+
+    public static function generatePropertyDescription(array $attrs): string
+    {
+        $api = self::post('/generate_description', $attrs);
+        if ($api && !empty($api['description'])) {
+            return $api['description'];
+        }
+        $bhk = (int)($attrs['bedrooms'] ?? 2);
+        $ptype = strtolower((string)($attrs['property_type'] ?? 'House'));
+        $furn = strtolower((string)($attrs['furnishing_status'] ?? 'Semi-Furnished'));
+        $loc = trim((string)($attrs['locality'] ?? 'a prime residential area'));
+        $dist = trim((string)($attrs['district'] ?? 'Kerala'));
+        $area = (int)($attrs['built_up_area'] ?? 1100);
+        $water = strtolower((string)($attrs['water_source'] ?? 'Pipeline'));
+        $parking = strtolower((string)($attrs['parking_availability'] ?? 'Car'));
+
+        return "Spacious {$bhk}BHK {$furn} {$ptype} offering {$area} sq.ft of comfortable living space in {$loc}, {$dist}. Equipped with reliable {$water} water availability, {$parking} parking, and easy access to nearby schools, hospitals, and public transport. Listed with verified KSEB connection and transparent rental terms.";
+    }
 }
 
