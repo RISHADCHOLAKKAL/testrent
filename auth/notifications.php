@@ -4,6 +4,19 @@ $user = require_login();
 $pdo = getDB();
 $uid = (int)$user['id'];
 
+if (isset($_GET['open'])) {
+    $nid = (int)$_GET['open'];
+    $nStmt = $pdo->prepare('SELECT link FROM notifications WHERE id = ? AND user_id = ? LIMIT 1');
+    $nStmt->execute([$nid, $uid]);
+    if ($row = $nStmt->fetch()) {
+        $pdo->prepare('UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?')->execute([$nid, $uid]);
+        if (!empty($row['link'])) {
+            redirect(ltrim($row['link'], '/'));
+        }
+    }
+    redirect('auth/notifications.php');
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf();
     $act = $_POST['action'] ?? '';
@@ -38,7 +51,11 @@ $prefsStmt = $pdo->prepare('SELECT * FROM notification_preferences WHERE user_id
 $prefsStmt->execute([$uid]);
 $prefs = $prefsStmt->fetch() ?: [];
 
-$dashSection = $user['role'] === 'admin' ? 'admin' : (user_can_act_as($user, 'owner') ? 'owner' : 'tenant');
+$dashSection = match ($user['role']) {
+    'admin' => 'admin',
+    'service_provider' => 'service_provider',
+    default => user_can_act_as($user, 'owner') ? 'owner' : 'tenant',
+};
 $activeMenu = 'notifications';
 $pageTitle = 'Notifications – Smart Home';
 require_once ROOT_PATH . '/includes/header.php';
@@ -62,14 +79,14 @@ require_once ROOT_PATH . '/includes/header.php';
           <p style="color:var(--text-muted);">No notifications yet.</p>
         <?php else: ?>
           <?php foreach ($list as $n): ?>
-            <div style="padding:12px;border-bottom:1px solid var(--border);background:<?= $n['is_read']?'transparent':'#f0f9ff' ?>;">
-              <div style="display:flex;justify-content:space-between;">
+            <div class="notif-item <?= $n['is_read'] ? '' : 'notif-unread' ?>">
+              <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
                 <strong><?= e($n['title']) ?></strong>
                 <small style="color:var(--text-muted);"><?= e($n['created_at']) ?></small>
               </div>
               <p style="margin:4px 0;font-size:0.9rem;"><?= e($n['message']) ?></p>
               <?php if ($n['link']): ?>
-                <a href="<?= BASE_URL . '/' . ltrim(e($n['link']), '/') ?>" style="font-size:0.84rem;">View Details &rarr;</a>
+                <a href="<?= BASE_URL ?>/auth/notifications.php?open=<?= (int)$n['id'] ?>" style="font-size:0.84rem;">View Details &rarr;</a>
               <?php endif; ?>
             </div>
           <?php endforeach; ?>

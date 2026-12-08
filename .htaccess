@@ -1,0 +1,8 @@
+DirectoryIndex index.php
+Options -Indexes
+
+<FilesMatch "\.(sql|md|txt|py|joblib|log)$">
+  Order allow,deny
+  Deny from all
+</FilesMatch>
+

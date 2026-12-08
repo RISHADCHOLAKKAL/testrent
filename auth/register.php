@@ -115,7 +115,8 @@ require_once ROOT_PATH . '/includes/header.php';
       <button type="submit" class="btn btn-primary" style="width:100%;">Create Account</button>
     </form>
     <p style="text-align:center;margin-top:16px;font-size:0.9rem;">
-      Already have an account? <a href="<?= BASE_URL ?>/auth/login.php">Sign In</a>
+      Already have an account? <a href="<?= BASE_URL ?>/auth/login.php">Sign In</a><br>
+      Are you an Electrician, Plumber, or Technician? <a href="<?= BASE_URL ?>/service_provider/register.php"><strong>Register as Service Provider</strong></a>
     </p>
   </div>
 </div>

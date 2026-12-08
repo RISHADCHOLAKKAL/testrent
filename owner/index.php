@@ -72,10 +72,10 @@ require_once ROOT_PATH . '/includes/header.php';
       <a href="<?= BASE_URL ?>/owner/add_property.php" class="btn btn-primary"><i class="fas fa-plus"></i> Add New Property</a>
     </div>
 
-    <?php if (!(int)$user['is_verified_owner']): ?>
+    <?php if (($user['verification_status'] ?? 'not_submitted') !== 'verified' && !(int)$user['is_verified_owner']): ?>
       <div class="alert alert-warning">
         <i class="fas fa-id-card"></i>
-        <span>Your owner identity is not verified yet. <a href="<?= BASE_URL ?>/owner/verification.php"><strong>Submit verification documents</strong></a> to earn the Verified Owner badge.</span>
+        <span>Your owner identity verification status is <strong><?= strtoupper(str_replace('_', ' ', e($user['verification_status'] ?? 'not_submitted'))) ?></strong>. <a href="<?= BASE_URL ?>/auth/verification.php"><strong>Submit / check verification documents</strong></a>.</span>
       </div>
     <?php endif; ?>
 

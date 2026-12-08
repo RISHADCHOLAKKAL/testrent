@@ -7,60 +7,79 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf();
     $vid = (int)($_POST['verif_id'] ?? 0);
     $decision = $_POST['decision'] ?? '';
-    $notes = trim($_POST['admin_notes'] ?? '');
-    $vStmt = $pdo->prepare('SELECT * FROM owner_verifications WHERE id = ?');
+    $reason = trim($_POST['rejection_reason'] ?? '');
+
+    $vStmt = $pdo->prepare('SELECT * FROM user_verifications WHERE id = ? LIMIT 1');
     $vStmt->execute([$vid]);
     if ($v = $vStmt->fetch()) {
-        $pdo->prepare('UPDATE owner_verifications SET status = ?, admin_notes = ?, reviewed_by = ?, reviewed_at = NOW() WHERE id = ?')
-            ->execute([$decision, $notes, $admin['id'], $vid]);
-        if ($decision === 'approved') {
-            $pdo->prepare('UPDATE users SET is_verified_owner = 1 WHERE id = ?')->execute([$v['user_id']]);
-        }
-        add_notification($pdo, (int)$v['user_id'], 'system', 'Owner Verification ' . ucfirst($decision), $notes ?: 'Your verification request was ' . $decision, 'owner/verification.php');
-        log_audit($pdo, (int)$admin['id'], 'owner_verification_' . $decision, 'owner_verification', $vid, $notes);
-        flash_set('success', 'Verification updated.');
+        $newStatus = ($decision === 'verified') ? 'verified' : 'rejected';
+        $pdo->beginTransaction();
+        $pdo->prepare('UPDATE user_verifications SET status = ?, rejection_reason = ?, reviewed_by = ?, reviewed_at = NOW() WHERE id = ?')
+            ->execute([$newStatus, $newStatus === 'rejected' ? $reason : null, $admin['id'], $vid]);
+        $pdo->prepare('UPDATE users SET verification_status = ?, is_verified_owner = IF(?="verified" AND (role="owner" OR can_be_owner=1), 1, is_verified_owner) WHERE id = ?')
+            ->execute([$newStatus, $newStatus, $v['user_id']]);
+
+        $msg = ($newStatus === 'verified')
+            ? 'Your identity documents have been verified!'
+            : 'Your verification was rejected. Reason: ' . ($reason ?: 'Please upload clearer documents.');
+        add_notification($pdo, (int)$v['user_id'], 'verification', 'Document Verification: ' . ucfirst($newStatus), $msg, 'auth/verification.php');
+        log_audit($pdo, (int)$admin['id'], 'user_verification_' . $newStatus, 'user_verification', $vid, $reason);
+        $pdo->commit();
+        flash_set('success', 'Verification marked as ' . $newStatus);
     }
     redirect('admin/verifications.php');
 }
 
-$list = $pdo->query('SELECT ov.*, u.full_name, u.email FROM owner_verifications ov JOIN users u ON u.id = ov.user_id ORDER BY ov.created_at DESC')->fetchAll();
+$list = $pdo->query('SELECT uv.*, u.full_name, u.email, u.mobile FROM user_verifications uv JOIN users u ON u.id = uv.user_id ORDER BY uv.status = "pending" DESC, uv.created_at DESC')->fetchAll();
+
 $dashSection = 'admin';
 $activeMenu = 'verifications';
-$pageTitle = 'Owner Verifications – Admin';
+$pageTitle = 'Tenant & Owner Verifications – Admin';
 require_once ROOT_PATH . '/includes/header.php';
 ?>
 <div class="dash-layout">
   <?php require_once ROOT_PATH . '/includes/dashboard_sidebar.php'; ?>
   <main class="dash-main">
-    <h2 style="margin-top:0;">Owner Identity Verifications</h2>
+    <h2 style="margin-top:0;">Tenant &amp; Owner Document Verifications</h2>
     <div class="card table-wrap">
       <table class="data-table">
-        <thead><tr><th>Owner</th><th>ID Type &amp; Masked No</th><th>Documents</th><th>Status</th><th>Action</th></tr></thead>
+        <thead><tr><th>User &amp; Role</th><th>ID Details</th><th>Secure Preview</th><th>Status</th><th>Decision</th></tr></thead>
         <tbody>
-          <?php foreach ($list as $v): ?>
-            <tr>
-              <td><?= e($v['full_name']) ?><br><small><?= e($v['email']) ?></small></td>
-              <td><?= strtoupper(e($v['id_type'])) ?>: <?= e($v['id_number_masked']) ?></td>
-              <td>
-                <a href="<?= BASE_URL . '/' . e($v['document_path']) ?>" target="_blank">ID Doc</a>
-                <?php if ($v['ownership_proof_path']): ?> | <a href="<?= BASE_URL . '/' . e($v['ownership_proof_path']) ?>" target="_blank">Ownership Proof</a><?php endif; ?>
-              </td>
-              <td><span class="badge badge-<?= $v['status']==='approved'?'success':'warning' ?>"><?= e($v['status']) ?></span></td>
-              <td>
-                <form method="POST" style="display:flex;gap:4px;">
-                  <?= csrf_field() ?>
-                  <input type="hidden" name="verif_id" value="<?= (int)$v['id'] ?>">
-                  <input type="text" name="admin_notes" class="form-control" placeholder="Notes..." style="width:120px;font-size:0.8rem;">
-                  <button name="decision" value="approved" class="btn btn-success btn-sm">Approve</button>
-                  <button name="decision" value="rejected" class="btn btn-danger btn-sm">Reject</button>
-                </form>
-              </td>
-            </tr>
-          <?php endforeach; ?>
+          <?php if (!$list): ?>
+            <tr><td colspan="5" style="color:var(--text-muted);">No verification submissions yet.</td></tr>
+          <?php else: ?>
+            <?php foreach ($list as $v): ?>
+              <tr>
+                <td>
+                  <strong><?= e($v['full_name']) ?></strong> <span class="badge badge-primary"><?= e($v['user_role']) ?></span><br>
+                  <small><?= e($v['email']) ?> | <?= e($v['mobile']) ?></small>
+                </td>
+                <td><?= strtoupper(e($v['id_type'])) ?><br><code><?= e($v['id_number_masked']) ?></code></td>
+                <td>
+                  <a href="<?= BASE_URL ?>/api/secure_doc.php?path=<?= urlencode($v['id_document_path']) ?>" target="_blank" class="btn btn-outline btn-sm">Preview ID</a>
+                  <?php if ($v['ownership_doc_path']): ?>
+                    <a href="<?= BASE_URL ?>/api/secure_doc.php?path=<?= urlencode($v['ownership_doc_path']) ?>" target="_blank" class="btn btn-outline btn-sm">Ownership Doc</a>
+                  <?php endif; ?>
+                </td>
+                <td>
+                  <span class="badge badge-<?= $v['status']==='verified'?'success':($v['status']==='rejected'?'danger':'warning') ?>"><?= e($v['status']) ?></span>
+                  <?php if ($v['rejection_reason']): ?><div style="font-size:0.76rem;color:var(--danger);"><?= e($v['rejection_reason']) ?></div><?php endif; ?>
+                </td>
+                <td>
+                  <form method="POST" style="display:flex;gap:4px;flex-wrap:wrap;">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="verif_id" value="<?= (int)$v['id'] ?>">
+                    <input type="text" name="rejection_reason" class="form-control" placeholder="Rejection reason..." style="width:140px;font-size:0.78rem;padding:4px;">
+                    <button name="decision" value="verified" class="btn btn-success btn-sm">Approve</button>
+                    <button name="decision" value="rejected" class="btn btn-danger btn-sm">Reject</button>
+                  </form>
+                </td>
+              </tr>
+            <?php endforeach; ?>
+          <?php endif; ?>
         </tbody>
       </table>
     </div>
   </main>
 </div>
 <?php require_once ROOT_PATH . '/includes/footer.php'; ?>
-

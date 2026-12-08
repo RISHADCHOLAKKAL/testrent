@@ -52,6 +52,13 @@ require_once ROOT_PATH . '/includes/header.php';
       </div>
     </div>
 
+    <?php if (($user['verification_status'] ?? 'not_submitted') !== 'verified'): ?>
+      <div class="alert alert-warning">
+        <i class="fas fa-id-card"></i>
+        <span>Tenant ID Verification Status: <strong><?= strtoupper(str_replace('_', ' ', e($user['verification_status'] ?? 'not_submitted'))) ?></strong>. <a href="<?= BASE_URL ?>/auth/verification.php"><strong>Submit / view your ID documents</strong></a>.</span>
+      </div>
+    <?php endif; ?>
+
     <div class="grid grid-4" style="margin-bottom:24px;">
       <div class="card stat-card">
         <div><div class="stat-lbl">Pending Rent</div><div class="stat-val"><?= format_inr($dueAmount) ?></div></div>

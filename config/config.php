@@ -15,7 +15,15 @@ if (session_status() === PHP_SESSION_NONE) {
 
 define('APP_NAME', 'Smart Home');
 define('APP_TAGLINE', 'AI-Powered Property Rental & Management');
-define('BASE_URL', '/rental_project');
+
+// Auto-detect BASE_URL for both XAMPP (/rental_project) and InfinityFree root (/)
+$docRoot = str_replace('\\', '/', rtrim($_SERVER['DOCUMENT_ROOT'] ?? '', '/\\'));
+$appRoot = str_replace('\\', '/', dirname(__DIR__));
+$detectedBase = ($docRoot && str_starts_with($appRoot, $docRoot))
+    ? substr($appRoot, strlen($docRoot))
+    : '/rental_project';
+define('BASE_URL', rtrim($detectedBase, '/'));
+
 define('ROOT_PATH', dirname(__DIR__));
 define('UPLOAD_PATH', ROOT_PATH . DIRECTORY_SEPARATOR . 'uploads');
 define('ML_API_URL', 'http://127.0.0.1:5001');

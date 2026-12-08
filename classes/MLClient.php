@@ -8,6 +8,13 @@ class MLClient
 {
     public static function post(string $endpoint, array $payload): ?array
     {
+        // On shared hosting (InfinityFree), skip localhost:5001 curl to avoid timeout unless an external ML_API_URL is set
+        $hostName = $_SERVER['HTTP_HOST'] ?? 'localhost';
+        $isLocal = str_contains($hostName, 'localhost') || str_contains($hostName, '127.0.0.1');
+        if (!$isLocal && str_contains(ML_API_URL, '127.0.0.1')) {
+            return null;
+        }
+
         $url = rtrim(ML_API_URL, '/') . '/' . ltrim($endpoint, '/');
         $ch = curl_init($url);
         curl_setopt_array($ch, [
@@ -15,8 +22,8 @@ class MLClient
             CURLOPT_POST           => true,
             CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
             CURLOPT_POSTFIELDS     => json_encode($payload),
-            CURLOPT_CONNECTTIMEOUT => 2,
-            CURLOPT_TIMEOUT        => 4,
+            CURLOPT_CONNECTTIMEOUT => 1,
+            CURLOPT_TIMEOUT        => 3,
         ]);
         $resp = curl_exec($ch);
         $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -79,14 +86,16 @@ class MLClient
         // Compare with owner-entered rent if provided
         $ownerRent = (float)($features['owner_rent'] ?? 0);
         if ($ownerRent > 0 && $result['predicted_rent'] > 0) {
-            $diffPct = (($ownerRent - $result['predicted_rent']) / $result['predicted_rent']) * 100;
-            if ($diffPct > 15) {
-                $result['assessment'] = 'High-priced';
-            } elseif ($diffPct < -15) {
-                $result['assessment'] = 'Low-priced';
+            $diffAmount = $ownerRent - $result['predicted_rent'];
+            $diffPct = ($diffAmount / $result['predicted_rent']) * 100;
+            if ($diffPct > 12) {
+                $result['assessment'] = 'Overpriced';
+            } elseif ($diffPct < -12) {
+                $result['assessment'] = 'Underpriced';
             } else {
-                $result['assessment'] = 'Reasonable';
+                $result['assessment'] = 'Fairly Priced';
             }
+            $result['diff_amount'] = round($diffAmount, 0);
             $result['diff_percent'] = round($diffPct, 1);
         }
 

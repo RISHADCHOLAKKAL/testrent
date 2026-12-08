@@ -147,6 +147,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $dashSection = 'owner';
 $activeMenu = 'add_property';
+$loadLeaflet = true;
 $pageTitle = 'Add Property – Smart Home';
 require_once ROOT_PATH . '/includes/header.php';
 ?>
@@ -191,23 +192,34 @@ require_once ROOT_PATH . '/includes/header.php';
         <textarea name="description" id="propDescField" class="form-control" rows="3" required></textarea>
       </div>
 
-      <h3>Location &amp; Coordinates</h3>
+      <h3>Location &amp; Automatic Map Detection</h3>
+      <div class="form-group">
+        <label class="form-label">Search Location / Landmark / Address (Auto-detects coordinates) *</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input type="text" id="locationSearchInput" class="form-control" style="flex:1;min-width:220px;" placeholder="Type locality, landmark, or address e.g. Infopark Kakkanad Kochi">
+          <button type="button" id="geocodeBtn" class="btn btn-forest btn-sm"><i class="fas fa-map-marker-alt"></i> Detect Location</button>
+        </div>
+        <div id="geocodeResults" style="margin-top:6px;"></div>
+        <div id="geocodeStatus" style="font-size:0.82rem;color:var(--text-muted);margin-top:4px;"></div>
+        <input type="hidden" name="latitude" id="latField">
+        <input type="hidden" name="longitude" id="lngField">
+      </div>
+      <div id="addPropMap" style="height:240px;border-radius:12px;margin-bottom:16px;border:1px solid var(--border);"></div>
+
       <div class="grid grid-4">
         <div class="form-group">
           <label class="form-label">District *</label>
-          <select name="district" class="form-control" required>
+          <select name="district" id="districtField" class="form-control" required>
             <?php foreach (KERALA_DISTRICTS as $d): ?><option value="<?= e($d) ?>"><?= e($d) ?></option><?php endforeach; ?>
           </select>
         </div>
-        <div class="form-group"><label class="form-label">Locality *</label><input type="text" name="locality" class="form-control" required></div>
+        <div class="form-group"><label class="form-label">Locality *</label><input type="text" name="locality" id="localityField" class="form-control" required></div>
         <div class="form-group"><label class="form-label">Municipality / Corp</label><input type="text" name="municipality" class="form-control"></div>
         <div class="form-group"><label class="form-label">Panchayat</label><input type="text" name="panchayat" class="form-control"></div>
-        <div class="form-group"><label class="form-label">PIN Code *</label><input type="text" name="pincode" class="form-control" required></div>
-        <div class="form-group"><label class="form-label">Latitude</label><input type="text" name="latitude" class="form-control" placeholder="10.0159"></div>
-        <div class="form-group"><label class="form-label">Longitude</label><input type="text" name="longitude" class="form-control" placeholder="76.3419"></div>
+        <div class="form-group"><label class="form-label">PIN Code *</label><input type="text" name="pincode" id="pincodeField" class="form-control" required></div>
         <div class="form-group"><label class="form-label">Available Date *</label><input type="date" name="available_date" class="form-control" value="<?= date('Y-m-d') ?>" required></div>
       </div>
-      <div class="form-group"><label class="form-label">Full Address *</label><textarea name="full_address" class="form-control" rows="2" required></textarea></div>
+      <div class="form-group"><label class="form-label">Full Address *</label><textarea name="full_address" id="fullAddressField" class="form-control" rows="2" required></textarea></div>
 
       <h3>Specifications &amp; Regional Attributes</h3>
       <div class="grid grid-4">
@@ -315,6 +327,78 @@ document.getElementById('aiWriteDescBtn')?.addEventListener('click', async () =>
     document.getElementById('propDescField').value = data.description;
     SmartHome.toast('AI description generated!');
   }
+});
+
+// Automatic Location Detection via OpenStreetMap Nominatim Geocoding
+document.addEventListener('DOMContentLoaded', () => {
+  const map = L.map('addPropMap').setView([10.0159, 76.3419], 8);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap' }).addTo(map);
+  let marker = null;
+
+  function setPin(lat, lng, label) {
+    document.getElementById('latField').value = Number(lat).toFixed(7);
+    document.getElementById('lngField').value = Number(lng).toFixed(7);
+    if (marker) map.removeLayer(marker);
+    marker = L.marker([lat, lng], { draggable: true }).addTo(map);
+    if (label) marker.bindPopup(label).openPopup();
+    marker.on('dragend', () => {
+      const pos = marker.getLatLng();
+      document.getElementById('latField').value = pos.lat.toFixed(7);
+      document.getElementById('lngField').value = pos.lng.toFixed(7);
+      document.getElementById('geocodeStatus').textContent = `Confirmed pin: ${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}`;
+    });
+    map.setView([lat, lng], 14);
+    document.getElementById('geocodeStatus').innerHTML = `<span style="color:var(--success);font-weight:600;">✓ Location detected (${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}). Drag pin to fine-tune.</span>`;
+  }
+
+  async function runGeocode() {
+    const q = document.getElementById('locationSearchInput').value.trim();
+    const statusEl = document.getElementById('geocodeStatus');
+    const resBox = document.getElementById('geocodeResults');
+    if (q.length < 3) {
+      statusEl.innerHTML = '<span style="color:var(--danger);">Please enter at least 3 characters to search a location.</span>';
+      return;
+    }
+    statusEl.textContent = 'Searching location...';
+    resBox.innerHTML = '';
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=5&countrycodes=in&q=${encodeURIComponent(q)}`);
+      if (!r.ok) throw new Error('Geocoding error');
+      const items = await r.json();
+      if (!items.length) {
+        statusEl.innerHTML = '<span style="color:var(--danger);">No matching location found. Try adding town or district name (e.g. Kakkanad, Ernakulam).</span>';
+        return;
+      }
+      resBox.innerHTML = items.map((it, idx) => `
+        <button type="button" class="btn btn-outline btn-sm" style="margin:3px;text-align:left;" data-idx="${idx}">
+          <i class="fas fa-map-pin"></i> ${it.display_name}
+        </button>
+      `).join('');
+      resBox.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = items[Number(btn.dataset.idx)];
+          setPin(item.lat, item.lon, item.display_name);
+          const addr = item.address || {};
+          if (!document.getElementById('localityField').value) {
+            document.getElementById('localityField').value = addr.suburb || addr.town || addr.village || addr.city || '';
+          }
+          if (!document.getElementById('pincodeField').value && addr.postcode) {
+            document.getElementById('pincodeField').value = addr.postcode;
+          }
+          if (!document.getElementById('fullAddressField').value) {
+            document.getElementById('fullAddressField').value = item.display_name;
+          }
+          resBox.innerHTML = '';
+        });
+      });
+      // Auto-select first result immediately
+      setPin(items[0].lat, items[0].lon, items[0].display_name);
+    } catch (err) {
+      statusEl.innerHTML = '<span style="color:var(--danger);">Unable to reach geocoding service. Check internet connection and try again.</span>';
+    }
+  }
+
+  document.getElementById('geocodeBtn')?.addEventListener('click', runGeocode);
 });
 </script>
 <?php require_once ROOT_PATH . '/includes/footer.php'; ?>

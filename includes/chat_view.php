@@ -1,12 +1,11 @@
 <?php
 /**
- * Shared Chat UI for Owner & Tenant
+ * Shared Chat UI for Owner & Tenant (v3.0 with Sender Avatar, XSS Safety & Error Handling)
  * Expects $dashSection ('owner' | 'tenant')
  */
 $pdo = getDB();
 $uid = (int)$user['id'];
 
-// Start conversation from property details if ?start_property=ID
 if ($dashSection === 'tenant' && !empty($_GET['start_property'])) {
     $pid = (int)$_GET['start_property'];
     $pStmt = $pdo->prepare('SELECT id, owner_id FROM properties WHERE id = ? LIMIT 1');
@@ -37,11 +36,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'toggl
 $col = ($dashSection === 'owner') ? 'c.owner_id' : 'c.tenant_id';
 $otherJoin = ($dashSection === 'owner') ? 'c.tenant_id' : 'c.owner_id';
 $threadsStmt = $pdo->prepare("
-    SELECT c.*, p.title AS property_title, u.full_name AS other_name,
+    SELECT c.*, p.title AS property_title, u.full_name AS other_name, up.profile_photo AS other_photo,
            (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id AND m.sender_id != ? AND m.is_read = 0) AS unread_count
     FROM conversations c
     JOIN properties p ON p.id = c.property_id
     JOIN users u ON u.id = $otherJoin
+    LEFT JOIN user_profiles up ON up.user_id = u.id
     WHERE $col = ?
     ORDER BY c.last_message_at DESC, c.created_at DESC
 ");
@@ -64,11 +64,16 @@ require_once ROOT_PATH . '/includes/header.php';
         <?php else: ?>
           <?php foreach ($threads as $t): ?>
             <a href="?conv_id=<?= (int)$t['id'] ?>" class="chat-thread <?= (int)$t['id'] === $activeConvId ? 'active' : '' ?>">
-              <div style="display:flex;justify-content:space-between;">
-                <strong><?= e($t['other_name']) ?></strong>
-                <?php if ((int)$t['unread_count'] > 0): ?><span class="badge badge-danger"><?= (int)$t['unread_count'] ?></span><?php endif; ?>
+              <div style="display:flex;align-items:center;gap:10px;">
+                <img src="<?= e(property_image_url($t['other_photo'] ?? null)) ?>" alt="" style="width:36px;height:36px;border-radius:50%;object-fit:cover;">
+                <div style="flex:1;min-width:0;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><?= e($t['other_name']) ?></strong>
+                    <?php if ((int)$t['unread_count'] > 0): ?><span class="badge badge-danger"><?= (int)$t['unread_count'] ?></span><?php endif; ?>
+                  </div>
+                  <div style="font-size:0.78rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><?= e($t['property_title']) ?></div>
+                </div>
               </div>
-              <div style="font-size:0.8rem;color:var(--text-muted);"><?= e($t['property_title']) ?></div>
             </a>
           <?php endforeach; ?>
         <?php endif; ?>
@@ -86,11 +91,12 @@ require_once ROOT_PATH . '/includes/header.php';
             </form>
           </div>
           <div class="chat-messages" id="chatMessages"></div>
-          <form id="chatForm" enctype="multipart/form-data" style="padding:12px;border-top:1px solid var(--border);display:flex;gap:8px;align-items:center;">
+          <form id="chatForm" enctype="multipart/form-data" style="padding:12px;border-top:1px solid var(--border);display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <?= csrf_field() ?>
             <input type="hidden" name="conv_id" value="<?= $activeConvId ?>">
-            <input type="text" name="message_text" id="chatInput" class="form-control" placeholder="Type your message...">
+            <input type="text" name="message_text" id="chatInput" class="form-control" style="flex:1;min-width:160px;" placeholder="Type your message...">
             <input type="file" name="attachment" id="chatFile" style="max-width:170px;font-size:0.8rem;">
-            <button type="submit" class="btn btn-primary btn-sm">Send</button>
+            <button type="submit" id="chatSendBtn" class="btn btn-primary btn-sm">Send</button>
           </form>
         <?php else: ?>
           <div style="padding:36px;text-align:center;color:var(--text-muted);">Select a conversation to start messaging.</div>
@@ -106,6 +112,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const convId = <?= $activeConvId ?>;
   const myId = <?= $uid ?>;
 
+  function esc(str) {
+    const d = document.createElement('div');
+    d.textContent = str || '';
+    return d.innerHTML;
+  }
+
   async function fetchMessages() {
     try {
       const res = await fetch(`${SmartHome.baseUrl}/api/chat.php?conv_id=${convId}`);
@@ -116,14 +128,25 @@ document.addEventListener('DOMContentLoaded', () => {
         (data.is_online ? '<span class="badge badge-success">Online</span>' : '<span class="badge badge-secondary">Offline</span>');
 
       const box = document.getElementById('chatMessages');
-      box.innerHTML = data.messages.map(m => `
-        <div class="msg-bubble ${Number(m.sender_id) === myId ? 'msg-me' : 'msg-them'}">
-          <div>${m.message_text}</div>
-          ${m.attachment_path ? `<div style="margin-top:4px;"><a href="${SmartHome.baseUrl}/${m.attachment_path}" target="_blank" style="color:inherit;text-decoration:underline;">View Attachment</a></div>` : ''}
-          <div style="font-size:0.7rem;opacity:0.75;margin-top:4px;">${m.created_at} ${Number(m.sender_id) === myId && m.is_read == 1 ? '✓✓' : ''}</div>
-        </div>
-      `).join('');
-      box.scrollTop = box.scrollHeight;
+      const wasBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 80;
+      box.innerHTML = data.messages.map(m => {
+        const isMe = Number(m.sender_id) === myId;
+        return `
+          <div class="msg-bubble ${isMe ? 'msg-me' : 'msg-them'}">
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;font-size:0.75rem;opacity:0.85;">
+              <img src="${esc(m.sender_photo_url)}" alt="" style="width:20px;height:20px;border-radius:50%;object-fit:cover;">
+              <strong>${esc(m.sender_name)}</strong>
+            </div>
+            <div>${esc(m.message_text)}</div>
+            ${m.attachment_path ? `<div style="margin-top:4px;"><a href="${SmartHome.baseUrl}/${esc(m.attachment_path)}" target="_blank" style="color:inherit;text-decoration:underline;">View Attachment</a></div>` : ''}
+            <div style="font-size:0.7rem;opacity:0.75;margin-top:4px;">${esc(m.created_at)} ${isMe && m.is_read == 1 ? '✓✓' : (isMe ? '✓' : '')}</div>
+          </div>
+        `;
+      }).join('');
+      if (wasBottom || box.dataset.init !== '1') {
+        box.scrollTop = box.scrollHeight;
+        box.dataset.init = '1';
+      }
     } catch (err) {
       console.error('Chat fetch error:', err);
     }
@@ -131,19 +154,27 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('chatForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const fd = new FormData(e.target);
-    const res = await fetch(`${SmartHome.baseUrl}/api/chat.php`, {
-      method: 'POST',
-      headers: { 'X-CSRF-Token': SmartHome.csrfToken },
-      body: fd
-    });
-    const data = await res.json();
-    if (data.ok) {
-      document.getElementById('chatInput').value = '';
-      document.getElementById('chatFile').value = '';
-      fetchMessages();
-    } else if (data.error) {
-      alert(data.error);
+    const btn = document.getElementById('chatSendBtn');
+    btn.disabled = true;
+    try {
+      const fd = new FormData(e.target);
+      const res = await fetch(`${SmartHome.baseUrl}/api/chat.php`, {
+        method: 'POST',
+        headers: { 'X-CSRF-Token': SmartHome.csrfToken },
+        body: fd
+      });
+      const data = await res.json();
+      if (data.ok) {
+        document.getElementById('chatInput').value = '';
+        document.getElementById('chatFile').value = '';
+        await fetchMessages();
+      } else {
+        SmartHome.toast(data.error || 'Failed to send message.');
+      }
+    } catch (err) {
+      SmartHome.toast('Network error while sending message.');
+    } finally {
+      btn.disabled = false;
     }
   });
 
@@ -153,4 +184,3 @@ document.addEventListener('DOMContentLoaded', () => {
 </script>
 <?php endif; ?>
 <?php require_once ROOT_PATH . '/includes/footer.php'; ?>
-

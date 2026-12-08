@@ -106,6 +106,19 @@ require_once ROOT_PATH . '/includes/header.php';
                   <td><?= e($v['visit_date']) ?><br><small><?= e($v['time_slot']) ?></small></td>
                   <td><span class="badge badge-info"><?= e($v['status']) ?></span></td>
                   <td>
+                    <?php if ($v['status'] === 'approved'):
+                      $appChk = $pdo->prepare("SELECT status FROM rental_applications WHERE property_id = ? AND tenant_id = ? AND status IN ('pending','approved') LIMIT 1");
+                      $appChk->execute([$v['property_id'], $uid]);
+                      $existingAppStatus = $appChk->fetchColumn();
+                    ?>
+                      <?php if (!$existingAppStatus): ?>
+                        <a href="<?= BASE_URL ?>/tenant/apply.php?property_id=<?= (int)$v['property_id'] ?>&visit_id=<?= (int)$v['id'] ?>" class="btn btn-primary btn-sm" style="margin-bottom:4px;">
+                          <i class="fas fa-file-signature"></i> Apply for Rental
+                        </a>
+                      <?php else: ?>
+                        <span class="badge badge-success">Application: <?= e($existingAppStatus) ?></span>
+                      <?php endif; ?>
+                    <?php endif; ?>
                     <?php if (in_array($v['status'], ['pending', 'approved'], true)): ?>
                       <form method="POST" style="display:inline;">
                         <?= csrf_field() ?>

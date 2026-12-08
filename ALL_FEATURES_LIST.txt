@@ -1,0 +1,111 @@
+================================================================================
+SMART HOME v2.0 – COMPLETE FEATURE LIST & HOW EACH FEATURE WORKS (TESTING)
+================================================================================
+
+[1] USER ROLES, DUAL-ROLE & AUTHENTICATION
+1. User Registration (auth/register.php)
+   - How it works: Register as Tenant, Owner, or Both; hashes password with password_hash() and creates profile + notification preferences.
+2. Rate-Limited Login & Login History (auth/login.php)
+   - How it works: Verifies password_verify(), blocks IP after 10 failed attempts in 15 mins, locks account after 5 fails, logs every attempt in login_history.
+3. Dual-Role Portal Switching (includes/header.php)
+   - How it works: Users with both can_be_owner=1 and can_be_tenant=1 see a sliding Owner/Tenant pill switcher in the header.
+4. Forgot & Reset Password (auth/forgot_password.php, auth/reset_password.php)
+   - How it works: Generates a SHA-256 hashed 1-hour token in password_resets and displays a local reset link for XAMPP.
+5. Profile, Photo, PAN & Password Change (auth/profile.php)
+   - How it works: Updates profile details, uploads validated profile photo, saves Owner PAN (for HRA receipts), and changes password.
+6. Active Session Management & Revocation (auth/profile.php)
+   - How it works: Lists active sessions from user_sessions; clicking Revoke marks is_revoked=1 and logs out that session.
+7. Email/Mobile Verification & Account Deletion Request (auth/profile.php)
+   - How it works: Marks email/mobile verified badges or sets status='deletion_requested' for admin review.
+8. Owner Identity Verification (owner/verification.php, admin/verifications.php)
+   - How it works: Owner uploads ID proof & ownership doc; Admin approves/rejects to grant the Verified Owner badge.
+
+[2] PROPERTY MANAGEMENT, KSEB BLOCKER & LIFECYCLE
+9. Add Property with Full Kerala Attributes (owner/add_property.php)
+   - How it works: Saves district, locality, municipality/panchayat, PIN, coordinates, water source, summer water, flood/landslide risk, policies, amenities, and multi-images.
+10. KSEB 13-Digit Consumer Number Duplicate Blocker (owner/add_property.php)
+    - How it works: Validates 13 digits and enforces MySQL UNIQUE constraint; blocks duplicates and masks publicly as XXXX-XXXX-X1234.
+11. Four-Stage Property Lifecycle + Extended States (owner/properties.php)
+    - How it works: Transitions between AVAILABLE, VISIT_SCHEDULED, OCCUPIED, NOTICE_PERIOD, AVAILABLE_SOON, TEMPORARILY_UNAVAILABLE, SOLD_OUT with full property_status_history.
+12. Automatic 15-Day Listing Expiry & "Still Available" (owner/properties.php, cron/daily_tasks.php)
+    - How it works: Owners click "Still Available" to extend expires_at by 15 days; cron/daily_tasks.php auto-hides unconfirmed expired listings.
+13. Rent Increase History & Price-Drop Alerts (owner/edit_property.php)
+    - How it works: Logs rent changes with reason in rent_increase_history; notifies active tenants and watchlist users on price drops.
+14. Suspicious & Duplicate Property Auto-Flagging (owner/add_property.php)
+    - How it works: Flags unusually low/high rent, repeated descriptions, or matching addresses to admin moderation.
+15. 360° Virtual Tour & 9:16 Video Reels (owner/add_property.php, public/property_details.php)
+    - How it works: Renders interactive Pannellum.js 360° room panorama and plays uploaded vertical MP4/WebM walkthrough reels.
+
+[3] AI & MACHINE LEARNING (Python Flask + Scikit-learn + PHP Fallback)
+16. AI Fair Rent Predictor (ml/app.py, ml/predict.py, classes/MLClient.php)
+    - How it works: RandomForestRegressor estimates fair monthly rent, range, confidence, and Reasonable/High/Low assessment (with PHP statistical fallback if Flask is offline).
+17. Smart Property Recommender (ml/recommend.py, classes/MLClient.php)
+    - How it works: TF-IDF + cosine similarity over user search_logs and favorites to recommend matching properties with match %.
+18. AI Natural Language Property Search (api/ai_tools.php, index.php, public/browse.php)
+    - How it works: Parses queries like "2BHK family house near Kakkanad under 20k with well water" into structured search filters.
+19. AI Auto-Write Property Description (api/ai_tools.php, owner/add_property.php)
+    - How it works: Generates a structured listing description from entered property attributes with one click.
+20. Rental Demand Analytics (admin/index.php)
+    - How it works: Combines property views and search_logs by locality to classify High, Moderate, and Low demand.
+
+[4] SEARCH, MAP, COMPARISON & WATCHLIST
+21. Advanced AJAX Search & Skeleton Shimmer (public/browse.php, api/search.php)
+    - How it works: Filters by 20+ criteria without page reload, shows skeleton shimmer cards while loading, and supports sorting & pagination.
+22. Interactive Leaflet Map + Nearby Amenities & Commute Time (public/browse.php, public/property_details.php)
+    - How it works: Displays property pins and nearby hospitals, bus stands, metro/rail, schools, and supermarkets with Haversine distance & drive time.
+23. Saved Searches, Search History & Recently Viewed (public/browse.php)
+    - How it works: Saves filter presets in saved_searches, logs searches in search_logs, and tracks recently viewed properties in property_views.
+24. 4-Property Side-by-Side Comparison (public/compare.php)
+    - How it works: Compares up to 4 selected properties in a table and highlights differing attributes with a Diff badge.
+25. Favorites & Watchlist (api/favorites.php, tenant/favorites.php)
+    - How it works: Toggles saved properties via AJAX and tracks rent drops compared to saved_rent.
+
+[5] COMMUNICATION, VISITS, APPLICATIONS & TRUST SCORE
+26. Direct Owner-Tenant AJAX Polling Chat (includes/chat_view.php, api/chat.php)
+    - How it works: Polls every 4s, supports image/PDF attachments, read receipts, online/offline indicator, block/unblock, and spam flagging.
+27. Conflict-Free Visit Booking (tenant/visits.php, owner/visits.php)
+    - How it works: Prevents overlapping approved slots on the same date/time, updates property to VISIT_SCHEDULED, and records post-visit feedback.
+28. Rental Applications & Transactional Approval (tenant/apply.php, owner/applications.php)
+    - How it works: Tenant submits ID/supporting docs; Owner approval atomically marks property OCCUPIED, rejects competing apps, and creates agreement + rent ledger.
+29. Tenant Trust & Reliability Score (classes/TrustScore.php)
+    - How it works: Computes 0-100 score from on-time rent payments, move-out inspection damage ratio, and email/mobile verification.
+
+[6] AGREEMENTS, POLICE FORM & CONDITION INSPECTIONS
+30. Interactive Kerala Rental Agreement & E-Signature (public/agreement_esign.php)
+    - How it works: Auto-fills agreement details and lets Owner & Tenant sign on an HTML5 Canvas Signature Pad before printing/saving PDF.
+31. Digital Document Vault, Renewal & Move-Out Notice (owner/agreements.php, tenant/agreements.php)
+    - How it works: Stores signed PDFs, renews leases +11 months, handles tenant NOTICE_PERIOD submission, and owner move-out confirmation back to AVAILABLE.
+32. Kerala Tenant Police Verification Generator (owner/police_verification.php)
+    - How it works: One-click auto-filled printable/PDF Kerala Police Station tenant intimation form using submitted tenant & ID details.
+33. Move-In / Move-Out Condition Logs (includes/inspections_view.php)
+    - How it works: Records room-by-room condition (Walls, Doors, Fans, Taps, etc.), repair costs, and inspection photos.
+34. Security Deposit Settlement Calculator (includes/inspections_view.php)
+    - How it works: Subtracts move-out repair deductions and unpaid rent from security_deposit to show exact refundable balance.
+
+[7] PAYMENTS, ROOMMATES, MAINTENANCE, SERVICES & NOTICE BOARD
+35. Razorpay / UPI Checkout & Manual Payment Verification (tenant/rent.php, owner/rent.php)
+    - How it works: Supports instant UPI/Gateway modal checkout or manual reference + receipt upload with owner verification.
+36. Auto-Generated HRA-Compliant Rent Receipts (tenant/rent_receipt.php)
+    - How it works: Generates printable/PDF HRA tax receipt with Receipt No, Owner PAN, Tenant details, and digital stamp.
+37. Roommate Rent & Utility Split (tenant/roommates.php)
+    - How it works: Splits rent, KSEB, water, and internet bills equally or by custom % among roommates and tracks paid/pending settlements.
+38. Maintenance & Complaint Tracker (tenant/maintenance.php, owner/maintenance.php)
+    - How it works: Priority/emergency tickets with photos, technician assignment, cost tracking, status updates, and tenant feedback.
+39. Verified Local Service Provider Directory (public/services.php)
+    - How it works: Searchable directory of plumbers, electricians, movers, cleaners, and technicians linked to maintenance ticket assignment.
+40. Landlord-to-Tenant Digital Notice Board (owner/notice_board.php, tenant/notice_board.php)
+    - How it works: Owners post Normal/Important/Urgent announcements to specific or all properties; tenants view & receive notifications.
+
+[8] LOCALITY, CALCULATORS, ADMIN, PWA & LOCALIZATION
+41. Locality & Risk Information Guide (public/locality_info.php, admin/locality.php)
+    - How it works: Displays flood/landslide/water scarcity and nearby landmarks, clearly marking unverified vs admin-verified data.
+42. Financial & Investment Calculators (public/calculators.php)
+    - How it works: Interactive calculators for Rental Affordability, Advance/Deposit, Property Investment Yield, and AI Fair Rent.
+43. Notification Center & Preferences (auth/notifications.php)
+    - How it works: In-app alerts for messages, visits, apps, rent, maintenance, watchlist, and expiry with per-category toggles.
+44. Admin Dashboard, Chart.js, CSV & Moderation (admin/index.php, users.php, properties.php, reports.php, audit_logs.php)
+    - How it works: Real-time MySQL KPIs, Chart.js charts, CSV export, printable reports, user/property/report moderation, audit logs, and system settings.
+45. PWA, Dark/Light Mode & English/Malayalam Switcher (manifest.json, sw.js, includes/i18n.php, assets/js/app.js)
+    - How it works: Installable PWA with service worker caching, persistent Dark/Light theme toggle, and EN/ML UI language switcher.
+================================================================================
+

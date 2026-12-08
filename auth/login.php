@@ -50,6 +50,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if ($user['role'] === 'admin') {
                 redirect('admin/index.php');
+            } elseif ($user['role'] === 'service_provider') {
+                redirect('service_provider/index.php');
+            } elseif (($user['verification_status'] ?? 'not_submitted') === 'not_submitted' && (int)$user['is_verified_owner'] === 0) {
+                flash_set('info', 'Please submit your identity verification documents to complete onboarding.');
+                redirect('auth/verification.php');
             } elseif (user_can_act_as($user, 'owner')) {
                 redirect('owner/index.php');
             } else {
@@ -87,14 +92,15 @@ require_once ROOT_PATH . '/includes/header.php';
       <button type="submit" class="btn btn-primary" style="width:100%;">Sign In</button>
     </form>
 
-    <div style="margin-top:20px;padding:12px;background:#f8fafc;border-radius:8px;font-size:0.82rem;color:var(--text-muted);">
+    <div class="code-box-soft" style="margin-top:20px;font-size:0.82rem;color:var(--text-muted);">
       <strong>Demo Accounts (Password: <code>password</code>):</strong><br>
       Admin: <code>admin@smarthome.local</code><br>
       Owner: <code>rajesh.owner@smarthome.local</code><br>
       Tenant: <code>arjun.tenant@smarthome.local</code>
     </div>
     <p style="text-align:center;margin-top:16px;font-size:0.9rem;">
-      New to Smart Home? <a href="<?= BASE_URL ?>/auth/register.php">Create Account</a>
+      New to Smart Home? <a href="<?= BASE_URL ?>/auth/register.php">Create Account</a> &bull;
+      <a href="<?= BASE_URL ?>/service_provider/register.php">Register as Service Provider</a>
     </p>
   </div>
 </div>

@@ -1,8 +1,8 @@
 const CACHE_NAME = 'smart-home-v2';
 const ASSETS = [
-  '/rental_project/assets/css/style.css',
-  '/rental_project/assets/js/app.js',
-  '/rental_project/assets/images/no-property.svg'
+  './assets/css/style.css',
+  './assets/js/app.js',
+  './assets/images/no-property.svg'
 ];
 
 self.addEventListener('install', event => {
@@ -30,4 +30,3 @@ self.addEventListener('fetch', event => {
     );
   }
 });
-

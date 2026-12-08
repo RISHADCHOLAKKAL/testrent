@@ -114,6 +114,12 @@ function upload_file(array $file, string $subdir, array $allowedMimes, int $maxB
 function add_notification(PDO $pdo, int $userId, string $type, string $title, string $message, ?string $link = null): void
 {
     try {
+        // Prevent duplicate unread notification spam within 5 minutes
+        $dup = $pdo->prepare('SELECT id FROM notifications WHERE user_id = ? AND type = ? AND title = ? AND is_read = 0 AND created_at > DATE_SUB(NOW(), INTERVAL 5 MINUTE) LIMIT 1');
+        $dup->execute([$userId, $type, $title]);
+        if ($dup->fetch()) {
+            return;
+        }
         $stmt = $pdo->prepare('INSERT INTO notifications (user_id, type, title, message, link) VALUES (?, ?, ?, ?, ?)');
         $stmt->execute([$userId, $type, $title, $message, $link]);
     } catch (Throwable $e) {

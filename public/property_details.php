@@ -55,6 +55,10 @@ $rentHistStmt = $pdo->prepare('SELECT * FROM rent_increase_history WHERE propert
 $rentHistStmt->execute([$id]);
 $rentHistory = $rentHistStmt->fetchAll();
 
+$qaStmt = $pdo->prepare('SELECT pq.*, u.full_name AS tenant_name FROM property_questions pq JOIN users u ON u.id = pq.tenant_id WHERE pq.property_id = ? ORDER BY pq.created_at DESC');
+$qaStmt->execute([$id]);
+$qaList = $qaStmt->fetchAll();
+
 $fairRent = MLClient::predictFairRent($pdo, [
     'district'          => $prop['district'],
     'locality'          => $prop['locality'],
@@ -216,6 +220,92 @@ require_once ROOT_PATH . '/includes/header.php';
         </div>
       <?php endif; ?>
 
+      <!-- Ask Information (Property Q&A) -->
+      <div class="card" style="margin-bottom:22px;">
+        <h3 style="margin-top:0;"><i class="fas fa-question-circle" style="color:var(--coral);"></i> Ask Information (Property Q&amp;A)</h3>
+        <?php if ($user): ?>
+          <form id="askInfoForm" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
+            <input type="text" id="askInfoInput" class="form-control" style="flex:1;min-width:200px;" placeholder="Ask the owner about water, parking, rules, advance..." required>
+            <button type="submit" id="askInfoBtn" class="btn btn-primary btn-sm">Ask Question</button>
+          </form>
+        <?php else: ?>
+          <p style="font-size:0.88rem;color:var(--text-muted);"><a href="<?= BASE_URL ?>/auth/login.php">Sign in</a> to ask the owner a question about this property.</p>
+        <?php endif; ?>
+
+        <div id="qaListBox">
+          <?php if (!$qaList): ?>
+            <p style="font-size:0.88rem;color:var(--text-muted);margin:0;">No questions yet. Be the first to ask!</p>
+          <?php else: ?>
+            <?php foreach ($qaList as $qa): ?>
+              <div style="padding:12px 0;border-bottom:1px solid var(--border);">
+                <div style="display:flex;justify-content:space-between;font-size:0.82rem;color:var(--text-muted);">
+                  <span><strong><?= e($qa['tenant_name']) ?></strong> asked:</span>
+                  <span><?= e($qa['created_at']) ?></span>
+                </div>
+                <div style="margin:4px 0;font-weight:600;"><?= nl2br(e($qa['question_text'])) ?></div>
+                <?php if ($qa['reply_text']): ?>
+                  <div class="code-box-soft" style="margin-top:6px;font-size:0.88rem;">
+                    <strong>Owner Reply:</strong> <?= nl2br(e($qa['reply_text'])) ?>
+                    <div style="font-size:0.74rem;color:var(--text-muted);"><?= e($qa['replied_at']) ?></div>
+                  </div>
+                <?php elseif ($user && (int)$user['id'] === (int)$prop['owner_id']): ?>
+                  <form class="ownerReplyForm" data-qid="<?= (int)$qa['id'] ?>" style="display:flex;gap:6px;margin-top:6px;">
+                    <input type="text" class="form-control" placeholder="Reply to tenant..." style="font-size:0.84rem;" required>
+                    <button type="submit" class="btn btn-forest btn-sm">Reply</button>
+                  </form>
+                <?php else: ?>
+                  <span class="badge badge-warning">Awaiting Owner Reply</span>
+                <?php endif; ?>
+              </div>
+            <?php endforeach; ?>
+          <?php endif; ?>
+        </div>
+      </div>
+
+      <script>
+      document.addEventListener('DOMContentLoaded', () => {
+        const askForm = document.getElementById('askInfoForm');
+        if (askForm) {
+          askForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const qText = document.getElementById('askInfoInput').value.trim();
+            if (!qText) return;
+            const res = await fetch(`${SmartHome.baseUrl}/api/property_qa.php`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': SmartHome.csrfToken },
+              body: JSON.stringify({ action: 'ask', property_id: <?= $id ?>, question_text: qText })
+            });
+            const data = await res.json();
+            if (data.ok) {
+              SmartHome.toast('Question sent to owner!');
+              setTimeout(() => location.reload(), 600);
+            } else {
+              SmartHome.toast(data.error || 'Could not submit question.');
+            }
+          });
+        }
+        document.querySelectorAll('.ownerReplyForm').forEach(f => {
+          f.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const qid = f.dataset.qid;
+            const rText = f.querySelector('input').value.trim();
+            const res = await fetch(`${SmartHome.baseUrl}/api/property_qa.php`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': SmartHome.csrfToken },
+              body: JSON.stringify({ action: 'reply', question_id: qid, reply_text: rText })
+            });
+            const data = await res.json();
+            if (data.ok) {
+              SmartHome.toast('Reply sent!');
+              setTimeout(() => location.reload(), 600);
+            } else {
+              SmartHome.toast(data.error || 'Could not send reply.');
+            }
+          });
+        });
+      });
+      </script>
+
       <?php if ($loadLeaflet): ?>
         <div class="card" style="margin-bottom:22px;">
           <h3 style="margin-top:0;">Location Map, Nearby Amenities &amp; Commute Times</h3>
@@ -266,18 +356,24 @@ require_once ROOT_PATH . '/includes/header.php';
     <!-- Right Column -->
     <div>
       <!-- AI Fair Rent Predictor Card -->
-      <div class="card" style="margin-bottom:22px;border-color:#bfdbfe;background:linear-gradient(180deg,#eff6ff 0%,#ffffff 100%);">
+      <div class="card ai-card-highlight" style="margin-bottom:22px;">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
           <i class="fas fa-robot" style="color:var(--primary);font-size:1.2rem;"></i>
           <h3 style="margin:0;">AI Fair Rent Estimate</h3>
         </div>
-        <div style="font-size:1.5rem;font-weight:800;color:var(--secondary);"><?= format_inr($fairRent['predicted_rent']) ?><span style="font-size:0.85rem;font-weight:500;">/mo</span></div>
-        <div style="font-size:0.84rem;color:var(--text-muted);margin:4px 0 10px;">
+        <div style="font-size:1.5rem;font-weight:800;color:var(--secondary);"><?= format_inr($fairRent['predicted_rent']) ?><span style="font-size:0.85rem;font-weight:500;">/mo (Predicted)</span></div>
+        <div style="font-size:0.88rem;margin-top:4px;">
+          Actual Listed Rent: <strong><?= format_inr($prop['monthly_rent']) ?>/mo</strong>
+          <?php if (isset($fairRent['diff_amount'])): ?>
+            <br>Difference: <strong><?= ($fairRent['diff_amount'] > 0 ? '+' : '') . format_inr($fairRent['diff_amount']) ?> (<?= ($fairRent['diff_percent'] > 0 ? '+' : '') . e((string)$fairRent['diff_percent']) ?>%)</strong>
+          <?php endif; ?>
+        </div>
+        <div style="font-size:0.82rem;color:var(--text-muted);margin:4px 0 10px;">
           Suggested Range: <?= format_inr($fairRent['min_range']) ?> – <?= format_inr($fairRent['max_range']) ?>
         </div>
         <?php if (!empty($fairRent['assessment'])): ?>
-          <?php $aBadge = $fairRent['assessment'] === 'Reasonable' ? 'success' : ($fairRent['assessment'] === 'Low-priced' ? 'teal' : 'warning'); ?>
-          <span class="badge badge-<?= $aBadge ?>">Owner Rent: <?= e($fairRent['assessment']) ?> (<?= ($fairRent['diff_percent'] > 0 ? '+' : '') . e((string)$fairRent['diff_percent']) ?>%)</span>
+          <?php $aBadge = $fairRent['assessment'] === 'Fairly Priced' ? 'success' : ($fairRent['assessment'] === 'Underpriced' ? 'teal' : 'danger'); ?>
+          <span class="badge badge-<?= $aBadge ?>"><?= e($fairRent['assessment']) ?></span>
         <?php endif; ?>
         <div style="font-size:0.78rem;color:var(--text-muted);margin-top:10px;">
           Confidence: <?= e($fairRent['confidence']) ?>

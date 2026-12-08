@@ -2,7 +2,7 @@
  * SMART HOME v2.0 – Animations, Theme Switcher, PWA, Toasts & Confetti
  */
 const SmartHome = {
-  baseUrl: window.APP_BASE_URL || '/rental_project',
+  baseUrl: window.APP_BASE_URL ?? '',
   csrfToken: window.CSRF_TOKEN || '',
 
   init() {
@@ -32,7 +32,7 @@ const SmartHome = {
 
   registerSW() {
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register(`${this.baseUrl}/sw.js`).catch(() => {});
+      navigator.serviceWorker.register(`${this.baseUrl}/sw.js`).catch(() => { });
     }
   },
 
@@ -113,13 +113,13 @@ const SmartHome = {
     for (let i = 0; i < 48; i++) {
       const dot = document.createElement('div');
       dot.style.cssText = `
-        position:fixed; top:-10px; left:${Math.random()*100}vw; width:9px; height:9px;
+        position:fixed; top:-10px; left:${Math.random() * 100}vw; width:9px; height:9px;
         background:${colors[i % colors.length]}; border-radius:2px; z-index:9999; pointer-events:none;
         transition: transform ${1.2 + Math.random()}s ease-out, opacity 1.6s ease;
       `;
       document.body.appendChild(dot);
       requestAnimationFrame(() => {
-        dot.style.transform = `translateY(${90 + Math.random()*20}vh) rotate(${Math.random()*540}deg)`;
+        dot.style.transform = `translateY(${90 + Math.random() * 20}vh) rotate(${Math.random() * 540}deg)`;
         dot.style.opacity = '0';
       });
       setTimeout(() => dot.remove(), 2200);

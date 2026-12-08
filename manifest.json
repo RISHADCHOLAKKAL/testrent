@@ -1,17 +1,16 @@
 {
   "name": "Smart Home – AI Property Rental & Management",
   "short_name": "Smart Home",
-  "start_url": "/rental_project/index.php",
+  "start_url": "./index.php",
   "display": "standalone",
   "background_color": "#FAF6F0",
   "theme_color": "#214E3D",
   "description": "AI-Powered Property Rental & Management Platform for Kerala with KSEB duplicate protection, digital agreements, and fair rent prediction.",
   "icons": [
     {
-      "src": "/rental_project/assets/images/no-property.svg",
+      "src": "./assets/images/no-property.svg",
       "sizes": "any",
       "type": "image/svg+xml"
     }
   ]
 }
-

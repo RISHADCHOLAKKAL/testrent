@@ -85,7 +85,7 @@ require_once ROOT_PATH . '/includes/header.php';
             $vals = array_map($fn, $props);
             $isDiff = count(array_unique($vals)) > 1;
           ?>
-            <tr style="<?= $isDiff ? 'background:#fffbeb;' : '' ?>">
+            <tr class="<?= $isDiff ? 'diff-row' : '' ?>">
               <td><strong><?= e($label) ?></strong> <?= $isDiff ? '<span class="badge badge-warning">Diff</span>' : '' ?></td>
               <?php foreach ($vals as $v): ?>
                 <td><?= e((string)$v) ?></td>

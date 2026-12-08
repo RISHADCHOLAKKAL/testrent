@@ -16,6 +16,14 @@ $langUrl = strtok($_SERVER['REQUEST_URI'] ?? '', '?') . '?' . http_build_query(a
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#214E3D">
   <title><?= e($pageTitle) ?></title>
+  <script>
+    (function() {
+      try {
+        var t = localStorage.getItem('sh_theme') || 'light';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
   <link rel="manifest" href="<?= BASE_URL ?>/manifest.json">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -51,7 +59,6 @@ $langUrl = strtok($_SERVER['REQUEST_URI'] ?? '', '?') . '?' . http_build_query(a
       <li><a href="<?= BASE_URL ?>/public/compare.php"><?= e(t('nav_compare')) ?></a></li>
       <li><a href="<?= BASE_URL ?>/public/services.php"><?= e(t('nav_services')) ?></a></li>
       <li><a href="<?= BASE_URL ?>/public/calculators.php"><?= e(t('nav_calc')) ?></a></li>
-      <li><a href="<?= BASE_URL ?>/public/about.php"><?= e(t('nav_about')) ?></a></li>
     </ul>
 
     <div class="nav-actions">
@@ -71,6 +78,8 @@ $langUrl = strtok($_SERVER['REQUEST_URI'] ?? '', '?') . '?' . http_build_query(a
         </a>
         <?php if ($currentUser['role'] === 'admin'): ?>
           <a href="<?= BASE_URL ?>/admin/index.php" class="btn btn-forest btn-sm"><?= e(t('admin_panel')) ?></a>
+        <?php elseif ($currentUser['role'] === 'service_provider'): ?>
+          <a href="<?= BASE_URL ?>/service_provider/index.php" class="btn btn-forest btn-sm">Provider Hub</a>
         <?php elseif (user_can_act_as($currentUser, 'owner') && user_can_act_as($currentUser, 'tenant')): ?>
           <div class="pill-tabs no-print">
             <a href="<?= BASE_URL ?>/owner/index.php" class="pill-tab <?= str_contains($_SERVER['PHP_SELF'] ?? '', '/owner/') ? 'active' : '' ?>">Owner</a>
