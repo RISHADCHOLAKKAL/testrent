@@ -102,13 +102,39 @@ $langUrl = strtok($_SERVER['REQUEST_URI'] ?? '', '?') . '?' . http_build_query(a
 </nav>
 <?php
 $flashes = flash_get();
-if (!empty($flashes)):
+$paymentAlertNotifs = [];
+if ($currentUser && !str_contains($_SERVER['PHP_SELF'] ?? '', '/auth/notifications.php')) {
+    $pNotifStmt = getDB()->prepare("SELECT id, title, message, link FROM notifications WHERE user_id = ? AND is_read = 0 AND type IN ('payment', 'rent') ORDER BY created_at DESC, id DESC LIMIT 3");
+    $pNotifStmt->execute([(int)$currentUser['id']]);
+    $paymentAlertNotifs = $pNotifStmt->fetchAll();
+}
+if (!empty($flashes) || !empty($paymentAlertNotifs)):
 ?>
 <div class="container" style="margin-top: 16px;">
   <?php foreach ($flashes as $f): ?>
     <div class="alert alert-<?= e($f['type']) ?>">
       <i class="fas fa-info-circle"></i>
       <span><?= e($f['message']) ?></span>
+    </div>
+  <?php endforeach; ?>
+  <?php foreach ($paymentAlertNotifs as $pn): ?>
+    <div class="alert alert-success" style="justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+      <span>
+        <i class="fas fa-bell"></i>
+        <strong><?= e($pn['title']) ?>:</strong> <?= e($pn['message']) ?>
+      </span>
+      <span style="display:flex;gap:8px;align-items:center;">
+        <?php if (!empty($pn['link'])): ?>
+          <a href="<?= BASE_URL ?>/auth/notifications.php?open=<?= (int)$pn['id'] ?>" class="btn btn-outline btn-sm">View</a>
+        <?php endif; ?>
+        <form method="POST" action="<?= BASE_URL ?>/auth/notifications.php" style="margin:0;">
+          <?= csrf_field() ?>
+          <input type="hidden" name="action" value="dismiss_one">
+          <input type="hidden" name="notif_id" value="<?= (int)$pn['id'] ?>">
+          <input type="hidden" name="return_to" value="<?= e($_SERVER['REQUEST_URI'] ?? '') ?>">
+          <button type="submit" class="btn btn-outline btn-sm" title="Dismiss notification">&times;</button>
+        </form>
+      </span>
     </div>
   <?php endforeach; ?>
 </div>

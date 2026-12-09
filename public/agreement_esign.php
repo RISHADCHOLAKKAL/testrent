@@ -40,6 +40,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
                    || ($uid === (int)$agr['tenant_id'] && !empty($agr['owner_signature_data']));
 
         if ($bothSigned) {
+            if (get_system_setting($pdo, 'auto_message_on_property_taken', '1') === '1') {
+                send_property_taken_messages($pdo, (int)$agr['property_id'], (int)$agr['owner_id'], (int)$agr['tenant_id'], $agr['property_title'], $agr['agreement_code'], 'OCCUPIED', $agr['start_date']);
+            }
             flash_set('success', 'Agreement fully signed by both parties! Proceeding to Step 3: Advance & Rent Payment.');
             redirect($uid === (int)$agr['tenant_id'] ? 'tenant/rent.php' : 'owner/rent.php');
         } else {

@@ -9,9 +9,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
     $rpId = (int)($_POST['rent_payment_id'] ?? 0);
 
-    $chk = $pdo->prepare('SELECT rp.*, ra.owner_id FROM rent_payments rp JOIN rental_agreements ra ON ra.id = rp.agreement_id WHERE rp.id = ? AND rp.tenant_id = ? LIMIT 1');
+    $chk = $pdo->prepare('SELECT rp.*, ra.owner_id, p.title AS property_title FROM rent_payments rp JOIN rental_agreements ra ON ra.id = rp.agreement_id JOIN properties p ON p.id = rp.property_id WHERE rp.id = ? AND rp.tenant_id = ? LIMIT 1');
     $chk->execute([$rpId, $uid]);
     $rp = $chk->fetch();
+
+    $payLabel = $rp ? ($rp['billing_month'] === 'ADVANCE' ? 'Advance Deposit' : 'Rent (' . $rp['billing_month'] . ')') : '';
 
     if ($rp && $action === 'submit_payment') {
         $method = $_POST['payment_method'] ?? 'UPI';
@@ -25,7 +27,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo->prepare('INSERT INTO payment_records (rent_payment_id, submitted_by, amount, payment_method, transaction_ref, receipt_path, status) VALUES (?, ?, ?, ?, ?, ?, "submitted")')
             ->execute([$rpId, $uid, $rp['amount'], $method, $ref, $receiptPath]);
         $pdo->prepare("UPDATE rent_payments SET status = 'verification_pending' WHERE id = ?")->execute([$rpId]);
-        add_notification($pdo, (int)$rp['owner_id'], 'rent', 'Rent Payment Submitted', $user['full_name'] . ' submitted payment ref ' . $ref . ' for verification.', 'owner/rent.php');
+        add_notification($pdo, (int)$rp['owner_id'], 'payment', 'Payment Transfer Submitted', $user['full_name'] . ' transferred ' . format_inr($rp['amount']) . ' via ' . $method . ' for ' . $payLabel . ' (' . $rp['property_title'] . '). Ref: ' . $ref, 'owner/rent.php');
+        add_notification($pdo, $uid, 'payment', 'Payment Transfer Submitted', 'Your ' . $method . ' transfer of ' . format_inr($rp['amount']) . ' for ' . $payLabel . ' (' . $rp['property_title'] . ') was submitted (Ref: ' . $ref . '). Awaiting owner verification.', 'tenant/rent.php');
         $pdo->commit();
         flash_set('success', 'Payment reference submitted! Status is Verification Pending until owner confirms.');
     } elseif ($rp && $action === 'gateway_pay') {
@@ -36,13 +39,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo->prepare('INSERT INTO payment_records (rent_payment_id, submitted_by, amount, payment_method, transaction_ref, gateway_payment_id, receipt_number, notes, status, verified_by, verified_at) VALUES (?, ?, ?, "UPI", ?, ?, ?, "Instant Razorpay/UPI Checkout", "verified", ?, NOW())')
             ->execute([$rpId, $uid, $rp['amount'], $ref, $gwId, $recNo, $rp['owner_id']]);
         $pdo->prepare("UPDATE rent_payments SET status = 'paid', paid_at = NOW() WHERE id = ?")->execute([$rpId]);
-        add_notification($pdo, (int)$rp['owner_id'], 'rent', 'Rent Paid Online', $user['full_name'] . ' paid ' . format_inr($rp['amount']) . ' via UPI/Gateway (' . $gwId . ').', 'owner/rent.php');
+        add_notification($pdo, (int)$rp['owner_id'], 'payment', 'Payment Received', 'Received ' . format_inr($rp['amount']) . ' from ' . $user['full_name'] . ' for ' . $payLabel . ' (' . $rp['property_title'] . ') via UPI/Gateway (' . $gwId . ').', 'owner/rent.php');
+        add_notification($pdo, $uid, 'payment', 'Payment Transferred', 'Transferred ' . format_inr($rp['amount']) . ' for ' . $payLabel . ' (' . $rp['property_title'] . ') via UPI/Gateway. Receipt ' . $recNo . ' generated.', 'tenant/rent.php');
         $pdo->commit();
         $_SESSION['celebrate_confetti'] = true;
         flash_set('success', 'Online payment successful! HRA Receipt ' . $recNo . ' generated.');
     }
-    redirect('tenant/rent.php');
+    $returnTo = (!empty($_POST['return_to']) && str_starts_with($_POST['return_to'], 'public/rental_flow.php')) ? $_POST['return_to'] : 'public/rental_flow.php?portal=tenant#sec-rent';
+    redirect($returnTo);
 }
+
+redirect('public/rental_flow.php?portal=tenant#sec-rent');
 
 $stmt = $pdo->prepare('SELECT rp.*, p.title AS property_title, pr.transaction_ref, pr.gateway_payment_id, pr.receipt_number, pr.status AS rec_status FROM rent_payments rp JOIN properties p ON p.id = rp.property_id LEFT JOIN payment_records pr ON pr.rent_payment_id = rp.id WHERE rp.tenant_id = ? ORDER BY FIELD(rp.billing_month, "ADVANCE") DESC, rp.due_date DESC');
 $stmt->execute([$uid]);

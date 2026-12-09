@@ -440,6 +440,8 @@ require_once ROOT_PATH . '/includes/header.php';
             <a href="<?= BASE_URL ?>/tenant/visits.php?book_property=<?= $id ?>" class="btn btn-primary"><i class="fas fa-calendar-check"></i> Schedule Property Visit</a>
             <?php if (in_array($prop['lifecycle_status'], ['AVAILABLE', 'VISIT_SCHEDULED', 'AVAILABLE_SOON'], true)): ?>
               <a href="<?= BASE_URL ?>/tenant/apply.php?property_id=<?= $id ?>" class="btn btn-accent"><i class="fas fa-file-signature"></i> Apply for Rental</a>
+            <?php elseif (in_array($prop['lifecycle_status'], ['OCCUPIED', 'SOLD_OUT'], true)): ?>
+              <button type="button" class="btn btn-outline" style="color:var(--danger);border-color:var(--danger);" onclick="alert('The property has already been sold.')"><i class="fas fa-ban"></i> Already Occupied / Sold</button>
             <?php endif; ?>
             <a href="<?= BASE_URL ?>/tenant/messages.php?start_property=<?= $id ?>" class="btn btn-outline"><i class="fas fa-comments"></i> Chat with Owner (No Fee)</a>
           <?php else: ?>

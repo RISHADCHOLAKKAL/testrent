@@ -5,9 +5,10 @@
  */
 $flowStep = $flowStep ?? 1;
 $flowRole = $flowRole ?? 'tenant';
-$step1Url = BASE_URL . '/' . ($flowRole === 'owner' ? 'owner/applications.php' : 'tenant/applications.php');
-$step2Url = BASE_URL . '/' . ($flowRole === 'owner' ? 'owner/agreements.php' : 'tenant/agreements.php');
-$step3Url = BASE_URL . '/' . ($flowRole === 'owner' ? 'owner/rent.php' : 'tenant/rent.php');
+$flowUrl = BASE_URL . '/public/rental_flow.php?portal=' . urlencode($flowRole);
+$step1Url = $flowUrl . '#sec-applications';
+$step2Url = $flowUrl . '#sec-agreements';
+$step3Url = $flowUrl . '#sec-rent';
 $stepsList = [
     1 => ['label' => '1. Application', 'url' => $step1Url, 'icon' => 'fa-file-signature'],
     2 => ['label' => '2. Agreement & E-Sign', 'url' => $step2Url, 'icon' => 'fa-pen-nib'],

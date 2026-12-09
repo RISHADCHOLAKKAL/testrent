@@ -6,32 +6,39 @@ declare(strict_types=1);
 
 class MLClient
 {
-    public static function post(string $endpoint, array $payload): ?array
+    private static function predictViaPythonCli(array $features): ?array
     {
-        // On shared hosting (InfinityFree), skip localhost:5001 curl to avoid timeout unless an external ML_API_URL is set
-        $hostName = $_SERVER['HTTP_HOST'] ?? 'localhost';
-        $isLocal = str_contains($hostName, 'localhost') || str_contains($hostName, '127.0.0.1');
-        if (!$isLocal && str_contains(ML_API_URL, '127.0.0.1')) {
+        if (!function_exists('proc_open')) {
+            return null;
+        }
+        $script = ROOT_PATH . DIRECTORY_SEPARATOR . 'ml' . DIRECTORY_SEPARATOR . 'predict.py';
+        $model = ROOT_PATH . DIRECTORY_SEPARATOR . 'ml' . DIRECTORY_SEPARATOR . 'models' . DIRECTORY_SEPARATOR . 'rent_model.joblib';
+        if (!is_file($script) || !is_file($model)) {
             return null;
         }
 
-        $url = rtrim(ML_API_URL, '/') . '/' . ltrim($endpoint, '/');
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_POST           => true,
-            CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
-            CURLOPT_POSTFIELDS     => json_encode($payload),
-            CURLOPT_CONNECTTIMEOUT => 1,
-            CURLOPT_TIMEOUT        => 3,
-        ]);
-        $resp = curl_exec($ch);
-        $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
+        $mlDir = ROOT_PATH . DIRECTORY_SEPARATOR . 'ml';
+        $pyBin = (DIRECTORY_SEPARATOR === '\\') ? 'python' : 'python3';
+        $cmd = $pyBin . ' ' . escapeshellarg($script);
+        $descriptors = [
+            0 => ['pipe', 'r'],
+            1 => ['pipe', 'w'],
+            2 => ['pipe', 'w'],
+        ];
+        $proc = @proc_open($cmd, $descriptors, $pipes, $mlDir);
+        if (!is_resource($proc)) {
+            return null;
+        }
+        fwrite($pipes[0], json_encode($features));
+        fclose($pipes[0]);
+        $out = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $code = proc_close($proc);
 
-        if ($resp !== false && $code >= 200 && $code < 300) {
-            $decoded = json_decode($resp, true);
-            if (is_array($decoded)) {
+        if ($code === 0 && $out !== false && $out !== '') {
+            $decoded = json_decode(trim($out), true);
+            if (is_array($decoded) && isset($decoded['predicted_rent'])) {
                 return $decoded;
             }
         }
@@ -40,47 +47,100 @@ class MLClient
 
     public static function predictFairRent(PDO $pdo, array $features, ?int $propertyId = null, ?int $userId = null): array
     {
-        $apiResult = self::post('/predict_rent', $features);
+        $apiResult = self::predictViaPythonCli($features);
 
         if ($apiResult && isset($apiResult['predicted_rent'])) {
             $result = $apiResult;
-            $source = $apiResult['model_source'] ?? 'python_ml_api';
+            $source = $apiResult['model_source'] ?? 'scikit_learn_rf_25k';
         } else {
-            // Statistical Baseline Fallback using actual MySQL properties
-            $stmt = $pdo->prepare("
-                SELECT AVG(monthly_rent) as avg_rent, AVG(monthly_rent / GREATEST(built_up_area, 1)) as avg_psf, COUNT(*) as cnt
-                FROM properties
-                WHERE listing_type = 'rent' AND district = ? AND property_type = ?
-            ");
-            $stmt->execute([$features['district'] ?? 'Ernakulam', $features['property_type'] ?? 'Apartment']);
-            $row = $stmt->fetch();
+            $statsFile = ROOT_PATH . DIRECTORY_SEPARATOR . 'ml' . DIRECTORY_SEPARATOR . 'models' . DIRECTORY_SEPARATOR . 'dataset_stats.json';
+            $stats = is_file($statsFile) ? json_decode((string)file_get_contents($statsFile), true) : null;
 
+            $dist = trim((string)($features['district'] ?? 'Ernakulam'));
+            $ptype = trim((string)($features['property_type'] ?? 'Apartment'));
+            $furn = trim((string)($features['furnishing_status'] ?? 'Semi-Furnished'));
             $area = max(200, (int)($features['built_up_area'] ?? 1000));
             $bhk = max(1, (int)($features['bedrooms'] ?? 2));
-            $furnishMult = match ($features['furnishing_status'] ?? 'Unfurnished') {
-                'Fully-Furnished' => 1.25,
-                'Semi-Furnished'  => 1.12,
-                default           => 1.00,
-            };
+            $amen = max(0, (int)($features['amenities_count'] ?? 4));
+            $parking = trim((string)($features['parking'] ?? 'Car'));
 
-            if ($row && (int)$row['cnt'] >= 2 && $row['avg_psf'] > 0) {
-                $est = round((float)$row['avg_psf'] * $area * $furnishMult, -2);
-                $conf = 'Preliminary (DB Statistical Baseline)';
+            if (is_array($stats) && !empty($stats['global_avg_psf'])) {
+                $k3 = "$dist|$ptype|$furn";
+                $k2 = "$dist|$ptype";
+                $psf = null;
+                $furnAdj = 1.0;
+                if (!empty($stats['by_district_type_furnishing'][$k3]['avg_psf'])) {
+                    $psf = (float)$stats['by_district_type_furnishing'][$k3]['avg_psf'];
+                } elseif (!empty($stats['by_district_type'][$k2]['avg_psf'])) {
+                    $psf = (float)$stats['by_district_type'][$k2]['avg_psf'];
+                    $furnAdj = match ($furn) {
+                        'Fully-Furnished' => 1.18,
+                        'Semi-Furnished'  => 1.08,
+                        default           => 0.94,
+                    };
+                } elseif (!empty($stats['by_district'][$dist]['avg_psf'])) {
+                    $psf = (float)$stats['by_district'][$dist]['avg_psf'];
+                    $furnAdj = match ($furn) {
+                        'Fully-Furnished' => 1.18,
+                        'Semi-Furnished'  => 1.08,
+                        default           => 0.94,
+                    };
+                } else {
+                    $psf = (float)$stats['global_avg_psf'];
+                }
+
+                $parkAdj = match ($parking) {
+                    'Both'        => 1.05,
+                    'Car'         => 1.03,
+                    'Two-Wheeler' => 1.00,
+                    default       => 0.96,
+                };
+                $amenAdj = 1.0 + min(0.12, $amen * 0.012);
+                $est = max(2500, round($psf * $area * $furnAdj * $parkAdj * $amenAdj, -2));
+                $rowsCnt = (int)($stats['rows'] ?? 25000);
+                $result = [
+                    'predicted_rent' => $est,
+                    'min_range'      => round($est * 0.90, -2),
+                    'max_range'      => round($est * 1.10, -2),
+                    'confidence'     => 'Dataset Baseline (' . number_format($rowsCnt) . ' Kerala records)',
+                    'is_preliminary' => false,
+                    'model_source'   => 'dataset_25k_baseline',
+                ];
+                $source = 'dataset_25k_baseline';
             } else {
-                // Regional baseline when DB has very few matching rows
-                $est = round((4500 + ($bhk * 4500) + ($area * 6.5)) * $furnishMult, -2);
-                $conf = 'Preliminary (Insufficient Local Data)';
-            }
+                // Statistical Baseline Fallback using actual MySQL properties
+                $stmt = $pdo->prepare("
+                    SELECT AVG(monthly_rent) as avg_rent, AVG(monthly_rent / GREATEST(built_up_area, 1)) as avg_psf, COUNT(*) as cnt
+                    FROM properties
+                    WHERE listing_type = 'rent' AND district = ? AND property_type = ?
+                ");
+                $stmt->execute([$dist, $ptype]);
+                $row = $stmt->fetch();
 
-            $result = [
-                'predicted_rent' => $est,
-                'min_range'      => round($est * 0.88, -2),
-                'max_range'      => round($est * 1.12, -2),
-                'confidence'     => $conf,
-                'is_preliminary' => true,
-                'model_source'   => 'php_statistical_baseline',
-            ];
-            $source = 'php_statistical_baseline';
+                $furnishMult = match ($furn) {
+                    'Fully-Furnished' => 1.25,
+                    'Semi-Furnished'  => 1.12,
+                    default           => 1.00,
+                };
+
+                if ($row && (int)$row['cnt'] >= 2 && $row['avg_psf'] > 0) {
+                    $est = round((float)$row['avg_psf'] * $area * $furnishMult, -2);
+                    $conf = 'Preliminary (DB Statistical Baseline)';
+                } else {
+                    $est = round((4500 + ($bhk * 4500) + ($area * 6.5)) * $furnishMult, -2);
+                    $conf = 'Preliminary (Insufficient Local Data)';
+                }
+
+                $result = [
+                    'predicted_rent' => $est,
+                    'min_range'      => round($est * 0.88, -2),
+                    'max_range'      => round($est * 1.12, -2),
+                    'confidence'     => $conf,
+                    'is_preliminary' => true,
+                    'model_source'   => 'php_statistical_baseline',
+                ];
+                $source = 'php_statistical_baseline';
+            }
         }
 
         // Compare with owner-entered rent if provided
@@ -133,36 +193,9 @@ class MLClient
                 $prefMaxRent = $row['max_rent'];
                 $prefBhk = $row['bhk'];
             }
-
-            // Try Python ML Recommender
-            $api = self::post('/recommend', ['user_id' => $userId, 'limit' => $limit]);
-            if ($api && !empty($api['recommendations'])) {
-                $ids = array_column($api['recommendations'], 'property_id');
-                if ($ids) {
-                    $placeholders = implode(',', array_fill(0, count($ids), '?'));
-                    $stmt = $pdo->prepare("
-                        SELECT p.*, (SELECT image_path FROM property_images WHERE property_id = p.id ORDER BY is_primary DESC, id ASC LIMIT 1) AS primary_image,
-                               u.is_verified_owner
-                        FROM properties p
-                        JOIN users u ON u.id = p.owner_id
-                        WHERE p.id IN ($placeholders) AND p.is_expired_hidden = 0 AND p.approval_status = 'approved'
-                    ");
-                    $stmt->execute($ids);
-                    $props = $stmt->fetchAll();
-                    $metaById = [];
-                    foreach ($api['recommendations'] as $r) {
-                        $metaById[$r['property_id']] = $r;
-                    }
-                    foreach ($props as &$p) {
-                        $p['match_score'] = $metaById[$p['id']]['match_score'] ?? 80;
-                        $p['match_reason'] = $metaById[$p['id']]['reason'] ?? 'Matches your activity';
-                    }
-                    return $props;
-                }
-            }
         }
 
-        // Fallback SQL recommendation engine
+        // SQL recommendation engine
         $sql = "
             SELECT p.*,
                    (SELECT image_path FROM property_images WHERE property_id = p.id ORDER BY is_primary DESC, id ASC LIMIT 1) AS primary_image,
@@ -198,12 +231,6 @@ class MLClient
 
     public static function parseNaturalLanguageSearch(string $query): array
     {
-        $api = self::post('/nl_search', ['query' => $query]);
-        if ($api && !empty($api['filters'])) {
-            return $api['filters'];
-        }
-
-        // PHP NLP Fallback
         $q = strtolower(trim($query));
         $filters = [];
         if (preg_match('/(\d+)\s*bhk/', $q, $m)) {
@@ -254,10 +281,6 @@ class MLClient
 
     public static function generatePropertyDescription(array $attrs): string
     {
-        $api = self::post('/generate_description', $attrs);
-        if ($api && !empty($api['description'])) {
-            return $api['description'];
-        }
         $bhk = (int)($attrs['bedrooms'] ?? 2);
         $ptype = strtolower((string)($attrs['property_type'] ?? 'House'));
         $furn = strtolower((string)($attrs['furnishing_status'] ?? 'Semi-Furnished'));

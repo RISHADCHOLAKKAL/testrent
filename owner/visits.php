@@ -13,7 +13,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $chk->execute([$vid, $uid]);
     $visit = $chk->fetch();
 
-    if ($visit && in_array($status, ['approved', 'rejected', 'completed', 'rescheduled'], true)) {
+    if ($visit && in_array($visit['status'], ['pending', 'approved', 'rescheduled'], true) && in_array($status, ['approved', 'rejected', 'completed', 'rescheduled'], true)) {
         if ($status === 'approved') {
             $ov = $pdo->prepare("SELECT id FROM property_visits WHERE property_id = ? AND visit_date = ? AND time_slot = ? AND status = 'approved' AND id != ?");
             $ov->execute([$visit['property_id'], $visit['visit_date'], $visit['time_slot'], $vid]);
@@ -27,6 +27,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
         $pdo->prepare('UPDATE property_visits SET status = ?, owner_notes = ? WHERE id = ?')->execute([$status, trim($_POST['owner_notes'] ?? ''), $vid]);
+        if (in_array($status, ['completed', 'rejected'], true) && $visit['lifecycle_status'] === 'VISIT_SCHEDULED') {
+            $rem = $pdo->prepare("SELECT COUNT(*) FROM property_visits WHERE property_id = ? AND status = 'approved'");
+            $rem->execute([$visit['property_id']]);
+            if ((int)$rem->fetchColumn() === 0) {
+                $pdo->prepare("UPDATE properties SET lifecycle_status = 'AVAILABLE' WHERE id = ?")->execute([$visit['property_id']]);
+                $pdo->prepare("INSERT INTO property_status_history (property_id, old_status, new_status, changed_by, reason) VALUES (?, 'VISIT_SCHEDULED', 'AVAILABLE', ?, ?)")->execute([$visit['property_id'], $uid, 'Visit ' . $status]);
+            }
+        }
         add_notification($pdo, (int)$visit['tenant_id'], 'visit', 'Visit ' . ucfirst($status), 'Your visit for ' . $visit['title'] . ' on ' . $visit['visit_date'] . ' was ' . $status, 'tenant/visits.php');
         flash_set('success', 'Visit status updated to ' . $status);
     }
@@ -50,23 +58,44 @@ require_once ROOT_PATH . '/includes/header.php';
       <table class="data-table">
         <thead><tr><th>Property</th><th>Visitor</th><th>Date &amp; Slot</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>
-          <?php foreach ($list as $v): ?>
-            <tr>
-              <td><?= e($v['property_title']) ?></td>
-              <td><?= e($v['tenant_name']) ?><br><small><?= e($v['visitor_notes']) ?></small></td>
-              <td><?= e($v['visit_date']) ?><br><small><?= e($v['time_slot']) ?></small></td>
-              <td><span class="badge badge-info"><?= e($v['status']) ?></span></td>
-              <td>
-                <form method="POST" style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <?= csrf_field() ?>
-                  <input type="hidden" name="visit_id" value="<?= (int)$v['id'] ?>">
-                  <button name="status" value="approved" class="btn btn-success btn-sm">Approve</button>
-                  <button name="status" value="rejected" class="btn btn-danger btn-sm">Reject</button>
-                  <button name="status" value="completed" class="btn btn-outline btn-sm">Completed</button>
-                </form>
-              </td>
-            </tr>
-          <?php endforeach; ?>
+          <?php if (!$list): ?>
+            <tr><td colspan="5" style="color:var(--text-muted);">No visit requests yet.</td></tr>
+          <?php else: ?>
+            <?php foreach ($list as $v):
+              $vBadge = match ($v['status']) {
+                  'completed' => 'success',
+                  'approved'  => 'info',
+                  'rejected', 'cancelled' => 'danger',
+                  default     => 'warning',
+              };
+            ?>
+              <tr>
+                <td><?= e($v['property_title']) ?></td>
+                <td><?= e($v['tenant_name']) ?><br><small><?= e($v['visitor_notes']) ?></small></td>
+                <td><?= e($v['visit_date']) ?><br><small><?= e($v['time_slot']) ?></small></td>
+                <td><span class="badge badge-<?= $vBadge ?>"><?= e($v['status']) ?></span></td>
+                <td>
+                  <?php if (in_array($v['status'], ['pending', 'approved', 'rescheduled'], true)): ?>
+                    <form method="POST" style="display:flex;gap:6px;flex-wrap:wrap;">
+                      <?= csrf_field() ?>
+                      <input type="hidden" name="visit_id" value="<?= (int)$v['id'] ?>">
+                      <?php if ($v['status'] !== 'approved'): ?>
+                        <button name="status" value="approved" class="btn btn-success btn-sm">Approve</button>
+                      <?php endif; ?>
+                      <?php if ($v['status'] === 'approved'): ?>
+                        <button name="status" value="completed" class="btn btn-outline btn-sm">Completed</button>
+                      <?php endif; ?>
+                      <button name="status" value="rejected" class="btn btn-danger btn-sm">Reject</button>
+                    </form>
+                  <?php elseif ($v['status'] === 'completed'): ?>
+                    <span class="badge badge-success">Visit Completed</span>
+                  <?php else: ?>
+                    <small style="color:var(--text-muted);"><?= ucfirst(e($v['status'])) ?></small>
+                  <?php endif; ?>
+                </td>
+              </tr>
+            <?php endforeach; ?>
+          <?php endif; ?>
         </tbody>
       </table>
     </div>

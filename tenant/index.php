@@ -33,6 +33,37 @@ $favCount = $pdo->prepare("SELECT COUNT(*) FROM favorites WHERE user_id = ?");
 $favCount->execute([$uid]);
 $totalFavs = (int)$favCount->fetchColumn();
 
+$eligVisitsStmt = $pdo->prepare("
+    SELECT pv.id AS visit_id, pv.property_id, pv.visit_date, pv.status AS visit_status,
+           p.title AS property_title, p.district, p.locality, p.monthly_rent
+    FROM property_visits pv
+    JOIN properties p ON p.id = pv.property_id
+    WHERE pv.tenant_id = ?
+      AND pv.status IN ('approved', 'completed')
+      AND p.lifecycle_status IN ('AVAILABLE', 'VISIT_SCHEDULED', 'AVAILABLE_SOON')
+      AND NOT EXISTS (
+          SELECT 1 FROM rental_agreements ag
+          WHERE ag.property_id = p.id
+            AND ag.status IN ('active', 'notice_period')
+      )
+      AND NOT EXISTS (
+          SELECT 1 FROM rental_applications ra
+          WHERE ra.property_id = pv.property_id
+            AND ra.tenant_id = pv.tenant_id
+            AND ra.status IN ('pending', 'approved')
+      )
+      AND pv.id = (
+          SELECT MAX(pv2.id) FROM property_visits pv2
+          WHERE pv2.property_id = pv.property_id
+            AND pv2.tenant_id = pv.tenant_id
+            AND pv2.status IN ('approved', 'completed')
+      )
+    ORDER BY pv.visit_date DESC, pv.id DESC
+    LIMIT 3
+");
+$eligVisitsStmt->execute([$uid]);
+$eligibleVisitedProps = $eligVisitsStmt->fetchAll();
+
 $recommended = MLClient::getRecommendations($pdo, $uid, 3);
 
 $dashSection = 'tenant';
@@ -92,6 +123,26 @@ require_once ROOT_PATH . '/includes/header.php';
           <a href="<?= BASE_URL ?>/tenant/roommates.php" class="btn btn-accent btn-sm">Roommate Split</a>
           <a href="<?= BASE_URL ?>/tenant/maintenance.php" class="btn btn-outline btn-sm">Raise Maintenance Ticket</a>
           <a href="<?= BASE_URL ?>/tenant/agreements.php" class="btn btn-outline btn-sm">Agreement &amp; Notice</a>
+        </div>
+      </div>
+    <?php endif; ?>
+
+    <?php if (!empty($eligibleVisitedProps)): ?>
+      <div class="card" style="margin-bottom:24px;border-left:4px solid var(--coral);">
+        <h3 style="margin-top:0;"><i class="fas fa-lightbulb" style="color:var(--coral);"></i> Recently Visited Properties — Ready to Apply</h3>
+        <div style="display:grid;gap:8px;">
+          <?php foreach ($eligibleVisitedProps as $ev): ?>
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:8px 10px;border-radius:8px;background:var(--bg-soft);">
+              <div>
+                <strong><?= e($ev['property_title']) ?></strong>
+                <span class="badge badge-<?= $ev['visit_status'] === 'completed' ? 'success' : 'info' ?>" style="margin-left:6px;">Visit <?= e($ev['visit_status']) ?></span>
+                <div style="font-size:0.82rem;color:var(--text-muted);"><?= e($ev['locality']) ?>, <?= e($ev['district']) ?> &bull; <?= format_inr($ev['monthly_rent']) ?>/mo &bull; Visited: <?= e($ev['visit_date']) ?></div>
+              </div>
+              <a href="<?= BASE_URL ?>/tenant/apply.php?property_id=<?= (int)$ev['property_id'] ?>&amp;visit_id=<?= (int)$ev['visit_id'] ?>" class="btn btn-primary btn-sm">
+                <i class="fas fa-file-signature"></i> Apply for Rental
+              </a>
+            </div>
+          <?php endforeach; ?>
         </div>
       </div>
     <?php endif; ?>

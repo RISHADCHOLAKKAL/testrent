@@ -6,20 +6,34 @@ $pdo = getDB();
 $user = current_user();
 $mlResult = null;
 
+$formVals = [
+    'district'          => $_POST['district'] ?? 'Ernakulam',
+    'locality'          => $_POST['locality'] ?? 'Kakkanad',
+    'property_type'     => $_POST['property_type'] ?? 'Apartment',
+    'bedrooms'          => (int)($_POST['bedrooms'] ?? 2),
+    'bathrooms'         => (int)($_POST['bathrooms'] ?? 2),
+    'built_up_area'     => (int)($_POST['built_up_area'] ?? 1100),
+    'furnishing_status' => $_POST['furnishing_status'] ?? 'Semi-Furnished',
+    'parking'           => $_POST['parking'] ?? 'Car',
+    'water_source'      => $_POST['water_source'] ?? 'Pipeline',
+    'amenities_count'   => (int)($_POST['amenities_count'] ?? 5),
+    'owner_rent'        => $_POST['owner_rent'] ?? '',
+];
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['calc_type'] ?? '') === 'fair_rent') {
     require_csrf();
     $mlResult = MLClient::predictFairRent($pdo, [
-        'district'          => $_POST['district'] ?? 'Ernakulam',
-        'locality'          => $_POST['locality'] ?? '',
-        'property_type'     => $_POST['property_type'] ?? 'Apartment',
-        'bedrooms'          => (int)($_POST['bedrooms'] ?? 2),
-        'bathrooms'         => (int)($_POST['bathrooms'] ?? 2),
-        'built_up_area'     => (int)($_POST['built_up_area'] ?? 1000),
-        'furnishing_status' => $_POST['furnishing_status'] ?? 'Semi-Furnished',
-        'parking'           => $_POST['parking'] ?? 'Car',
-        'water_source'      => $_POST['water_source'] ?? 'Pipeline',
-        'amenities_count'   => (int)($_POST['amenities_count'] ?? 5),
-        'owner_rent'        => (float)($_POST['owner_rent'] ?? 0),
+        'district'          => $formVals['district'],
+        'locality'          => $formVals['locality'],
+        'property_type'     => $formVals['property_type'],
+        'bedrooms'          => $formVals['bedrooms'],
+        'bathrooms'         => $formVals['bathrooms'],
+        'built_up_area'     => $formVals['built_up_area'],
+        'furnishing_status' => $formVals['furnishing_status'],
+        'parking'           => $formVals['parking'],
+        'water_source'      => $formVals['water_source'],
+        'amenities_count'   => $formVals['amenities_count'],
+        'owner_rent'        => (float)($formVals['owner_rent'] ?: 0),
     ], null, $user['id'] ?? null);
 }
 
@@ -41,42 +55,66 @@ require_once ROOT_PATH . '/includes/header.php';
             <label class="form-label">District</label>
             <select name="district" class="form-control">
               <?php foreach (KERALA_DISTRICTS as $d): ?>
-                <option value="<?= e($d) ?>"><?= e($d) ?></option>
+                <option value="<?= e($d) ?>" <?= $formVals['district']===$d?'selected':'' ?>><?= e($d) ?></option>
               <?php endforeach; ?>
             </select>
           </div>
           <div class="form-group">
             <label class="form-label">Locality</label>
-            <input type="text" name="locality" class="form-control" placeholder="e.g. Kakkanad" value="Kakkanad">
+            <input type="text" name="locality" class="form-control" placeholder="e.g. Kakkanad" value="<?= e($formVals['locality']) ?>">
           </div>
           <div class="form-group">
             <label class="form-label">Property Type</label>
             <select name="property_type" class="form-control">
               <?php foreach (PROPERTY_TYPES as $t): ?>
-                <option value="<?= e($t) ?>"><?= e($t) ?></option>
+                <option value="<?= e($t) ?>" <?= $formVals['property_type']===$t?'selected':'' ?>><?= e($t) ?></option>
               <?php endforeach; ?>
             </select>
           </div>
           <div class="form-group">
             <label class="form-label">Furnishing</label>
             <select name="furnishing_status" class="form-control">
-              <option value="Unfurnished">Unfurnished</option>
-              <option value="Semi-Furnished" selected>Semi-Furnished</option>
-              <option value="Fully-Furnished">Fully-Furnished</option>
+              <?php foreach (['Unfurnished','Semi-Furnished','Fully-Furnished'] as $fn): ?>
+                <option value="<?= e($fn) ?>" <?= $formVals['furnishing_status']===$fn?'selected':'' ?>><?= e($fn) ?></option>
+              <?php endforeach; ?>
             </select>
           </div>
           <div class="form-group">
             <label class="form-label">Bedrooms (BHK)</label>
-            <input type="number" name="bedrooms" class="form-control" value="2" min="1" max="10">
+            <input type="number" name="bedrooms" class="form-control" value="<?= (int)$formVals['bedrooms'] ?>" min="1" max="10">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Bathrooms</label>
+            <input type="number" name="bathrooms" class="form-control" value="<?= (int)$formVals['bathrooms'] ?>" min="1" max="10">
           </div>
           <div class="form-group">
             <label class="form-label">Built-up Area (sqft)</label>
-            <input type="number" name="built_up_area" class="form-control" value="1100" min="150">
+            <input type="number" name="built_up_area" class="form-control" value="<?= (int)$formVals['built_up_area'] ?>" min="150">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Parking</label>
+            <select name="parking" class="form-control">
+              <?php foreach (['None','Two-Wheeler','Car','Both'] as $pk): ?>
+                <option value="<?= e($pk) ?>" <?= $formVals['parking']===$pk?'selected':'' ?>><?= e($pk) ?></option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Water Source</label>
+            <select name="water_source" class="form-control">
+              <?php foreach (['Pipeline','Well','Borewell','Multiple'] as $ws): ?>
+                <option value="<?= e($ws) ?>" <?= $formVals['water_source']===$ws?'selected':'' ?>><?= e($ws) ?></option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Amenities Count</label>
+            <input type="number" name="amenities_count" class="form-control" value="<?= (int)$formVals['amenities_count'] ?>" min="0" max="20">
           </div>
         </div>
         <div class="form-group">
           <label class="form-label">Owner Asking Rent (Optional, ₹)</label>
-          <input type="number" name="owner_rent" class="form-control" placeholder="Compare against asking rent">
+          <input type="number" name="owner_rent" class="form-control" value="<?= e((string)$formVals['owner_rent']) ?>" placeholder="Compare against asking rent">
         </div>
         <button type="submit" class="btn btn-primary">Predict Fair Rent</button>
       </form>
@@ -85,7 +123,9 @@ require_once ROOT_PATH . '/includes/header.php';
         <div class="alert alert-info" style="margin-top:16px;display:block;">
           <strong>Estimated Fair Rent:</strong> <?= format_inr($mlResult['predicted_rent']) ?>/month<br>
           <strong>Suggested Range:</strong> <?= format_inr($mlResult['min_range']) ?> – <?= format_inr($mlResult['max_range']) ?><br>
-          <strong>Confidence:</strong> <?= e($mlResult['confidence']) ?>
+          <strong>Confidence:</strong> <?= e($mlResult['confidence']) ?><br>
+          <strong>Model:</strong> <code><?= e($mlResult['model_source'] ?? 'ml') ?></code>
+          <?php if (!empty($mlResult['mae'])): ?> &bull; Avg Error (MAE): <?= format_inr($mlResult['mae']) ?><?php endif; ?>
           <?php if (!empty($mlResult['assessment'])): ?>
             <br><strong>Comparison:</strong> <?= e($mlResult['assessment']) ?> (<?= e((string)$mlResult['diff_percent']) ?>%)
           <?php endif; ?>

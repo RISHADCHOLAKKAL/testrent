@@ -73,7 +73,11 @@ $histStmt->execute([$uid]);
 $history = $histStmt->fetchAll();
 
 $vStatus = $user['verification_status'] ?? ((int)$user['is_verified_owner'] ? 'verified' : 'not_submitted');
-$dashSection = $user['role'] === 'admin' ? 'admin' : ($isOwner ? 'owner' : 'tenant');
+$dashSection = match ($user['role']) {
+    'admin' => 'admin',
+    'service_provider' => 'service_provider',
+    default => $isOwner ? 'owner' : 'tenant',
+};
 $activeMenu = 'verification';
 $pageTitle = 'Identity Document Verification – Smart Home';
 require_once ROOT_PATH . '/includes/header.php';
