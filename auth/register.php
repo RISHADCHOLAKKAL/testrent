@@ -12,17 +12,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf();
     $fullName = trim($_POST['full_name'] ?? '');
     $email = strtolower(trim($_POST['email'] ?? ''));
-    $mobile = preg_replace('/\D+/', '', trim($_POST['mobile'] ?? ''));
+    $rawMobile = trim($_POST['mobile'] ?? '');
+    $mobile = preg_replace('/\D+/', '', $rawMobile);
     $password = $_POST['password'] ?? '';
     $confirm = $_POST['confirm_password'] ?? '';
     $accountType = $_POST['account_type'] ?? 'tenant';
 
-    $old = compact('full_name', 'email', 'mobile', 'account_type');
-    $old['full_name'] = $fullName;
+    $old = [
+        'full_name' => $fullName,
+        'email' => $email,
+        'mobile' => $mobile,
+        'account_type' => $accountType,
+    ];
 
     if (strlen($fullName) < 2) $errors[] = 'Full name must be at least 2 characters.';
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = 'Please enter a valid email address.';
-    if (!preg_match('/^[6-9]\d{9}$/', $mobile)) $errors[] = 'Please enter a valid 10-digit Indian mobile number.';
+    if ($rawMobile !== $mobile || !preg_match('/^[6-9]\d{9}$/', $mobile)) {
+        $errors[] = 'Please enter a valid 10-digit mobile number (numbers only, starting with 6-9).';
+    }
     if (strlen($password) < 8) $errors[] = 'Password must be at least 8 characters.';
     if ($password !== $confirm) $errors[] = 'Passwords do not match.';
 
@@ -92,7 +99,7 @@ require_once ROOT_PATH . '/includes/header.php';
       </div>
       <div class="form-group">
         <label class="form-label">Mobile Number (10 digits)</label>
-        <input type="text" name="mobile" class="form-control" maxlength="10" value="<?= e($old['mobile']) ?>" required>
+        <input type="text" name="mobile" class="form-control" maxlength="10" inputmode="numeric" pattern="[6-9][0-9]{9}" oninput="this.value=this.value.replace(/\D/g,'').slice(0,10)" value="<?= e($old['mobile']) ?>" required>
       </div>
       <div class="form-group">
         <label class="form-label">I want to use Smart Home as:</label>

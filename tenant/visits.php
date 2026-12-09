@@ -51,8 +51,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $props = $pdo->query("SELECT id, title, district, visiting_hours FROM properties WHERE lifecycle_status IN ('AVAILABLE','VISIT_SCHEDULED','AVAILABLE_SOON') AND is_expired_hidden=0")->fetchAll();
-$visits = $pdo->prepare('SELECT pv.*, p.title AS property_title, p.district, p.locality FROM property_visits pv JOIN properties p ON p.id = pv.property_id WHERE pv.tenant_id = ? ORDER BY pv.visit_date DESC');
-$visits->execute([$uid]);
+
+$searchQ = trim($_GET['q'] ?? '');
+$statusFilter = trim($_GET['status_filter'] ?? '');
+$vSql = 'SELECT pv.*, p.title AS property_title, p.district, p.locality FROM property_visits pv JOIN properties p ON p.id = pv.property_id WHERE pv.tenant_id = ?';
+$vParams = [$uid];
+if ($searchQ !== '') {
+    $vSql .= ' AND (p.title LIKE ? OR p.district LIKE ? OR p.locality LIKE ?)';
+    $like = '%' . $searchQ . '%';
+    $vParams[] = $like;
+    $vParams[] = $like;
+    $vParams[] = $like;
+}
+if ($statusFilter !== '') {
+    $vSql .= ' AND pv.status = ?';
+    $vParams[] = $statusFilter;
+}
+$vSql .= ' ORDER BY pv.visit_date DESC';
+$visits = $pdo->prepare($vSql);
+$visits->execute($vParams);
 $list = $visits->fetchAll();
 
 $dashSection = 'tenant';
@@ -72,7 +89,8 @@ require_once ROOT_PATH . '/includes/header.php';
           <input type="hidden" name="action" value="book_visit">
           <div class="form-group">
             <label class="form-label">Property</label>
-            <select name="property_id" class="form-control" required>
+            <input type="text" id="visitPropSearch" class="form-control" placeholder="Search property by name or district..." style="margin-bottom:6px;font-size:0.86rem;">
+            <select name="property_id" id="visitPropSelect" class="form-control" required>
               <?php foreach ($props as $pr): ?>
                 <option value="<?= (int)$pr['id'] ?>" <?= $bookPropId===(int)$pr['id']?'selected':'' ?>><?= e($pr['title']) ?> (<?= e($pr['district']) ?>)</option>
               <?php endforeach; ?>
@@ -95,7 +113,22 @@ require_once ROOT_PATH . '/includes/header.php';
       </div>
 
       <div class="card" style="grid-column:span 2;">
-        <h3 style="margin-top:0;">My Scheduled Visits</h3>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+          <h3 style="margin:0;">My Scheduled Visits</h3>
+          <form method="GET" style="display:flex;gap:6px;flex-wrap:wrap;margin:0;">
+            <input type="text" name="q" class="form-control" placeholder="Search property, locality..." value="<?= e($searchQ) ?>" style="width:180px;font-size:0.84rem;padding:6px 10px;">
+            <select name="status_filter" class="form-control" style="width:auto;font-size:0.84rem;padding:6px 10px;">
+              <option value="">All Statuses</option>
+              <?php foreach (['pending','approved','rejected','cancelled','completed'] as $stOpt): ?>
+                <option value="<?= e($stOpt) ?>" <?= $statusFilter===$stOpt?'selected':'' ?>><?= ucfirst(e($stOpt)) ?></option>
+              <?php endforeach; ?>
+            </select>
+            <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-search"></i></button>
+            <?php if ($searchQ !== '' || $statusFilter !== ''): ?>
+              <a href="<?= BASE_URL ?>/tenant/visits.php" class="btn btn-outline btn-sm">Reset</a>
+            <?php endif; ?>
+          </form>
+        </div>
         <div class="table-wrap">
           <table class="data-table">
             <thead><tr><th>Property</th><th>Date &amp; Slot</th><th>Status</th><th>Action / Feedback</th></tr></thead>
@@ -148,5 +181,20 @@ require_once ROOT_PATH . '/includes/header.php';
     </div>
   </main>
 </div>
+<script>
+document.getElementById('visitPropSearch')?.addEventListener('input', function() {
+  const q = this.value.toLowerCase().trim();
+  const sel = document.getElementById('visitPropSelect');
+  let firstVisible = null;
+  Array.from(sel.options).forEach(opt => {
+    const match = opt.text.toLowerCase().includes(q);
+    opt.style.display = match ? '' : 'none';
+    if (match && !firstVisible) firstVisible = opt;
+  });
+  if (firstVisible && sel.selectedOptions[0]?.style.display === 'none') {
+    sel.value = firstVisible.value;
+  }
+});
+</script>
 <?php require_once ROOT_PATH . '/includes/footer.php'; ?>
 

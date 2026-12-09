@@ -1,6 +1,6 @@
 <?php
 /**
- * Shared Chat UI for Owner & Tenant (v3.0 with Sender Avatar, XSS Safety & Error Handling)
+ * Reworked Direct Owner-Tenant Messaging Panel (v3.1)
  * Expects $dashSection ('owner' | 'tenant')
  */
 $pdo = getDB();
@@ -57,6 +57,7 @@ require_once ROOT_PATH . '/includes/header.php';
   <?php require_once ROOT_PATH . '/includes/dashboard_sidebar.php'; ?>
   <main class="dash-main">
     <h2 style="margin-top:0;">Direct Owner-Tenant Messages</h2>
+
     <div class="chat-box">
       <div class="chat-list">
         <?php if (!$threads): ?>
@@ -65,9 +66,9 @@ require_once ROOT_PATH . '/includes/header.php';
           <?php foreach ($threads as $t): ?>
             <a href="?conv_id=<?= (int)$t['id'] ?>" class="chat-thread <?= (int)$t['id'] === $activeConvId ? 'active' : '' ?>">
               <div style="display:flex;align-items:center;gap:10px;">
-                <img src="<?= e(property_image_url($t['other_photo'] ?? null)) ?>" alt="" style="width:36px;height:36px;border-radius:50%;object-fit:cover;">
+                <img src="<?= e(property_image_url($t['other_photo'] ?? null)) ?>" alt="" style="width:36px;height:36px;border-radius:50%;object-fit:cover;flex-shrink:0;">
                 <div style="flex:1;min-width:0;">
-                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
                     <strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><?= e($t['other_name']) ?></strong>
                     <?php if ((int)$t['unread_count'] > 0): ?><span class="badge badge-danger"><?= (int)$t['unread_count'] ?></span><?php endif; ?>
                   </div>
@@ -81,8 +82,8 @@ require_once ROOT_PATH . '/includes/header.php';
 
       <div class="chat-window">
         <?php if ($activeConvId): ?>
-          <div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
-            <span id="chatStatusText" style="font-size:0.86rem;font-weight:600;">Loading...</span>
+          <div style="flex:0 0 auto;padding:12px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;background:var(--surface);">
+            <span id="chatStatusText" style="font-size:0.86rem;font-weight:600;">Connecting...</span>
             <form method="POST" style="margin:0;">
               <?= csrf_field() ?>
               <input type="hidden" name="action" value="toggle_block">
@@ -90,16 +91,24 @@ require_once ROOT_PATH . '/includes/header.php';
               <button type="submit" class="btn btn-outline btn-sm">Block / Unblock</button>
             </form>
           </div>
-          <div class="chat-messages" id="chatMessages"></div>
-          <form id="chatForm" enctype="multipart/form-data" style="padding:12px;border-top:1px solid var(--border);display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+
+          <div class="chat-messages" id="chatMessages" style="flex:1 1 0;min-height:0;overflow-y:auto;"></div>
+
+          <form id="chatForm" enctype="multipart/form-data" style="flex:0 0 auto;padding:12px 14px;border-top:1px solid var(--border);display:flex;gap:8px;align-items:center;background:var(--surface);">
             <?= csrf_field() ?>
             <input type="hidden" name="conv_id" value="<?= $activeConvId ?>">
-            <input type="text" name="message_text" id="chatInput" class="form-control" style="flex:1;min-width:160px;" placeholder="Type your message...">
-            <input type="file" name="attachment" id="chatFile" style="max-width:170px;font-size:0.8rem;">
-            <button type="submit" id="chatSendBtn" class="btn btn-primary btn-sm">Send</button>
+            <label for="chatFile" class="btn btn-outline btn-sm" title="Attach Image/PDF" style="margin:0;flex-shrink:0;">
+              <i class="fas fa-paperclip"></i>
+            </label>
+            <input type="file" name="attachment" id="chatFile" accept=".jpg,.jpeg,.png,.pdf" style="display:none;">
+            <span id="chatFileName" style="font-size:0.75rem;color:var(--text-muted);max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:none;"></span>
+            <input type="text" name="message_text" id="chatInput" class="form-control" style="flex:1;min-width:100px;" placeholder="Type a message..." autocomplete="off">
+            <button type="submit" id="chatSendBtn" class="btn btn-primary btn-sm" style="flex-shrink:0;">
+              <i class="fas fa-paper-plane"></i> Send
+            </button>
           </form>
         <?php else: ?>
-          <div style="padding:36px;text-align:center;color:var(--text-muted);">Select a conversation to start messaging.</div>
+          <div style="padding:36px;text-align:center;color:var(--text-muted);">Select a conversation or click "Chat with Owner" on a property to start messaging.</div>
         <?php endif; ?>
       </div>
     </div>
@@ -111,6 +120,19 @@ require_once ROOT_PATH . '/includes/header.php';
 document.addEventListener('DOMContentLoaded', () => {
   const convId = <?= $activeConvId ?>;
   const myId = <?= $uid ?>;
+  const fileInput = document.getElementById('chatFile');
+  const fileLabel = document.getElementById('chatFileName');
+
+  if (fileInput && fileLabel) {
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files && fileInput.files[0]) {
+        fileLabel.textContent = fileInput.files[0].name;
+        fileLabel.style.display = 'inline-block';
+      } else {
+        fileLabel.style.display = 'none';
+      }
+    });
+  }
 
   function esc(str) {
     const d = document.createElement('div');
@@ -121,8 +143,11 @@ document.addEventListener('DOMContentLoaded', () => {
   async function fetchMessages() {
     try {
       const res = await fetch(`${SmartHome.baseUrl}/api/chat.php?conv_id=${convId}`);
-      const data = await res.json();
+      const raw = await res.text();
+      let data = {};
+      try { data = JSON.parse(raw); } catch { return; }
       if (!data.ok) return;
+
       const statusEl = document.getElementById('chatStatusText');
       statusEl.innerHTML = data.is_blocked ? '<span class="badge badge-danger">Blocked</span>' :
         (data.is_online ? '<span class="badge badge-success">Online</span>' : '<span class="badge badge-secondary">Offline</span>');
@@ -154,6 +179,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('chatForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const textVal = document.getElementById('chatInput').value.trim();
+    const hasFile = fileInput && fileInput.files && fileInput.files.length > 0;
+    if (!textVal && !hasFile) {
+      SmartHome.toast('Please enter a message or attach a file.');
+      return;
+    }
+
     const btn = document.getElementById('chatSendBtn');
     btn.disabled = true;
     try {
@@ -163,10 +195,13 @@ document.addEventListener('DOMContentLoaded', () => {
         headers: { 'X-CSRF-Token': SmartHome.csrfToken },
         body: fd
       });
-      const data = await res.json();
+      const raw = await res.text();
+      let data = {};
+      try { data = JSON.parse(raw); } catch { data = { ok: false, error: 'Server returned invalid response.' }; }
       if (data.ok) {
         document.getElementById('chatInput').value = '';
-        document.getElementById('chatFile').value = '';
+        if (fileInput) fileInput.value = '';
+        if (fileLabel) fileLabel.style.display = 'none';
         await fetchMessages();
       } else {
         SmartHome.toast(data.error || 'Failed to send message.');

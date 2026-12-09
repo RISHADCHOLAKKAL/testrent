@@ -97,15 +97,65 @@ require_once ROOT_PATH . '/includes/header.php';
     <!-- Left Column -->
     <div>
       <div class="card" style="padding:0;overflow:hidden;margin-bottom:22px;">
-        <img src="<?= e(property_image_url($imgList[0]['image_path'] ?? null)) ?>" alt="<?= e($prop['title']) ?>" style="width:100%;height:400px;object-fit:cover;">
+        <div class="gallery-main-wrap" onclick="openLightbox(currentGalleryIdx)">
+          <img id="mainGalleryImg" src="<?= e(property_image_url($imgList[0]['image_path'] ?? null)) ?>" alt="<?= e($prop['title']) ?>">
+          <?php if (count($imgList) > 0): ?>
+            <span class="badge" style="position:absolute;bottom:12px;right:12px;background:rgba(15,27,22,0.75);color:#fff;">
+              <i class="fas fa-expand"></i> Click to Zoom (<?= count($imgList) ?>)
+            </span>
+          <?php endif; ?>
+        </div>
         <?php if (count($imgList) > 1): ?>
-          <div style="display:flex;gap:8px;padding:12px;overflow-x:auto;">
-            <?php foreach ($imgList as $im): ?>
-              <img src="<?= e(property_image_url($im['image_path'])) ?>" style="width:100px;height:70px;object-fit:cover;border-radius:6px;">
+          <div class="gallery-thumbs" id="galleryThumbs">
+            <?php foreach ($imgList as $idx => $im): ?>
+              <img src="<?= e(property_image_url($im['image_path'])) ?>" class="gallery-thumb <?= $idx === 0 ? 'active' : '' ?>" onclick="selectGalleryImg(<?= $idx ?>)" alt="Thumbnail <?= $idx + 1 ?>">
             <?php endforeach; ?>
           </div>
         <?php endif; ?>
       </div>
+
+      <!-- Lightbox Modal -->
+      <div id="galleryLightbox" class="lightbox-modal">
+        <button type="button" class="lightbox-btn" style="top:20px;right:20px;" onclick="closeLightbox()"><i class="fas fa-times"></i></button>
+        <button type="button" class="lightbox-btn" style="left:20px;" onclick="stepLightbox(-1)"><i class="fas fa-chevron-left"></i></button>
+        <img id="lightboxImg" class="lightbox-img" src="" alt="Full View">
+        <button type="button" class="lightbox-btn" style="right:20px;" onclick="stepLightbox(1)"><i class="fas fa-chevron-right"></i></button>
+        <div id="lightboxCounter" style="position:absolute;bottom:20px;color:#fff;font-size:0.9rem;font-weight:700;"></div>
+      </div>
+
+      <script>
+        const galleryUrls = <?= json_encode(array_map(fn($im) => property_image_url($im['image_path']), $imgList ?: [['image_path' => null]])) ?>;
+        let currentGalleryIdx = 0;
+
+        function selectGalleryImg(idx) {
+          currentGalleryIdx = idx;
+          document.getElementById('mainGalleryImg').src = galleryUrls[idx];
+          document.querySelectorAll('#galleryThumbs .gallery-thumb').forEach((el, i) => el.classList.toggle('active', i === idx));
+        }
+        function openLightbox(idx) {
+          currentGalleryIdx = idx;
+          updateLightbox();
+          document.getElementById('galleryLightbox').classList.add('open');
+        }
+        function closeLightbox() {
+          document.getElementById('galleryLightbox').classList.remove('open');
+        }
+        function stepLightbox(dir) {
+          currentGalleryIdx = (currentGalleryIdx + dir + galleryUrls.length) % galleryUrls.length;
+          updateLightbox();
+        }
+        function updateLightbox() {
+          document.getElementById('lightboxImg').src = galleryUrls[currentGalleryIdx];
+          document.getElementById('lightboxCounter').textContent = `${currentGalleryIdx + 1} / ${galleryUrls.length}`;
+        }
+        document.addEventListener('keydown', (e) => {
+          const lb = document.getElementById('galleryLightbox');
+          if (!lb.classList.contains('open')) return;
+          if (e.key === 'Escape') closeLightbox();
+          if (e.key === 'ArrowLeft') stepLightbox(-1);
+          if (e.key === 'ArrowRight') stepLightbox(1);
+        });
+      </script>
 
       <div class="card" style="margin-bottom:22px;">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;">

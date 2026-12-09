@@ -6,7 +6,9 @@
 declare(strict_types=1);
 
 $hostName = $_SERVER['HTTP_HOST'] ?? 'localhost';
-$isLocal = str_contains($hostName, 'localhost') || str_contains($hostName, '127.0.0.1');
+$isLocal = str_contains($hostName, 'localhost')
+    || str_contains($hostName, '127.0.0.1')
+    || str_contains($hostName, 'ngrok');
 
 if ($isLocal) {
     // Local XAMPP Credentials

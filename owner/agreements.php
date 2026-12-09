@@ -50,7 +50,8 @@ require_once ROOT_PATH . '/includes/header.php';
 <div class="dash-layout">
   <?php require_once ROOT_PATH . '/includes/dashboard_sidebar.php'; ?>
   <main class="dash-main">
-    <h2 style="margin-top:0;">Rental Agreements &amp; Digital Document Vault</h2>
+    <h2 style="margin-top:0;">2. Rental Agreements &amp; Digital Document Vault</h2>
+    <?php $flowStep = 2; $flowRole = 'owner'; require ROOT_PATH . '/includes/rental_flow_stepper.php'; ?>
     <p style="color:var(--text-muted);font-size:0.88rem;">Note: Generated agreement records are for structured tracking and do not constitute legally executed e-signatures unless a valid signing mechanism is used.</p>
 
     <?php foreach ($list as $a):

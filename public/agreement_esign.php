@@ -36,7 +36,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
             add_notification($pdo, (int)$agr['owner_id'], 'agreement', 'Agreement Signed by Tenant', 'Tenant signed agreement ' . $agr['agreement_code'], 'public/agreement_esign.php?id=' . $agrId);
         }
         $_SESSION['celebrate_confetti'] = true;
-        flash_set('success', 'Digital signature saved to agreement!');
+        $bothSigned = ($uid === (int)$agr['owner_id'] && !empty($agr['tenant_signature_data']))
+                   || ($uid === (int)$agr['tenant_id'] && !empty($agr['owner_signature_data']));
+
+        if ($bothSigned) {
+            flash_set('success', 'Agreement fully signed by both parties! Proceeding to Step 3: Advance & Rent Payment.');
+            redirect($uid === (int)$agr['tenant_id'] ? 'tenant/rent.php' : 'owner/rent.php');
+        } else {
+            flash_set('success', 'Your digital signature is saved! Waiting for the other party to sign.');
+            redirect('public/agreement_esign.php?id=' . $agrId);
+        }
     }
     redirect('public/agreement_esign.php?id=' . $agrId);
 }
@@ -45,6 +54,7 @@ $pageTitle = 'Kerala Rental Agreement & E-Signature – ' . $agr['agreement_code
 require_once ROOT_PATH . '/includes/header.php';
 ?>
 <div class="container" style="max-width:860px;margin:30px auto;">
+  <?php $flowStep = 2; $flowRole = ($uid === (int)$agr['owner_id']) ? 'owner' : 'tenant'; require ROOT_PATH . '/includes/rental_flow_stepper.php'; ?>
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;" class="no-print">
     <a href="javascript:history.back()" class="btn btn-outline btn-sm">&larr; Back</a>
     <button onclick="window.print()" class="btn btn-primary btn-sm"><i class="fas fa-file-pdf"></i> Print / Save as PDF</button>

@@ -44,7 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect('tenant/rent.php');
 }
 
-$stmt = $pdo->prepare('SELECT rp.*, p.title AS property_title, pr.transaction_ref, pr.gateway_payment_id, pr.receipt_number, pr.status AS rec_status FROM rent_payments rp JOIN properties p ON p.id = rp.property_id LEFT JOIN payment_records pr ON pr.rent_payment_id = rp.id WHERE rp.tenant_id = ? ORDER BY rp.due_date DESC');
+$stmt = $pdo->prepare('SELECT rp.*, p.title AS property_title, pr.transaction_ref, pr.gateway_payment_id, pr.receipt_number, pr.status AS rec_status FROM rent_payments rp JOIN properties p ON p.id = rp.property_id LEFT JOIN payment_records pr ON pr.rent_payment_id = rp.id WHERE rp.tenant_id = ? ORDER BY FIELD(rp.billing_month, "ADVANCE") DESC, rp.due_date DESC');
 $stmt->execute([$uid]);
 $ledger = $stmt->fetchAll();
 
@@ -57,17 +57,24 @@ require_once ROOT_PATH . '/includes/header.php';
   <?php require_once ROOT_PATH . '/includes/dashboard_sidebar.php'; ?>
   <main class="dash-main">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-      <h2 style="margin:0;">Rent Ledger, Online Pay &amp; HRA Receipts</h2>
+      <h2 style="margin:0;">3. Advance &amp; Monthly Rent Payments</h2>
       <button onclick="window.print()" class="btn btn-outline btn-sm no-print"><i class="fas fa-print"></i> Print Statement</button>
     </div>
+    <?php $flowStep = 3; $flowRole = 'tenant'; require ROOT_PATH . '/includes/rental_flow_stepper.php'; ?>
 
     <div class="card table-wrap">
       <table class="data-table">
-        <thead><tr><th>Month</th><th>Property</th><th>Amount</th><th>Due Date</th><th>Status</th><th>Action / HRA Receipt</th></tr></thead>
+        <thead><tr><th>Payment Type / Month</th><th>Property</th><th>Amount</th><th>Due Date</th><th>Status</th><th>Action / Receipt</th></tr></thead>
         <tbody>
           <?php foreach ($ledger as $r): ?>
             <tr>
-              <td><strong><?= e($r['billing_month']) ?></strong></td>
+              <td>
+                <?php if ($r['billing_month'] === 'ADVANCE'): ?>
+                  <span class="badge badge-coral">Advance Payment</span>
+                <?php else: ?>
+                  <strong>Rent: <?= e($r['billing_month']) ?></strong>
+                <?php endif; ?>
+              </td>
               <td><?= e($r['property_title']) ?></td>
               <td><?= format_inr($r['amount']) ?></td>
               <td><?= e($r['due_date']) ?></td>

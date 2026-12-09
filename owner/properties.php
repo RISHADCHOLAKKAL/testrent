@@ -72,6 +72,7 @@ require_once ROOT_PATH . '/includes/header.php';
               <img src="<?= e(property_image_url($p['primary_image'])) ?>" style="width:120px;height:95px;object-fit:cover;border-radius:8px;">
               <div style="flex:1;">
                 <span class="badge badge-<?= e($st['badge']) ?>"><?= e($st['label']) ?></span>
+                <?php if ($p['approval_status'] !== 'approved'): ?><span class="badge badge-warning"><?= ucfirst(e($p['approval_status'])) ?> Admin Review</span><?php endif; ?>
                 <?php if ($p['is_expired_hidden']): ?><span class="badge badge-danger">Expired / Hidden</span><?php endif; ?>
                 <h3 style="margin:6px 0 4px;font-size:1.05rem;"><a href="<?= BASE_URL ?>/public/property_details.php?id=<?= (int)$p['id'] ?>"><?= e($p['title']) ?></a></h3>
                 <div style="font-size:0.85rem;color:var(--text-muted);"><?= e($p['locality']) ?>, <?= e($p['district']) ?> &bull; <?= format_inr($p['monthly_rent']) ?>/mo</div>

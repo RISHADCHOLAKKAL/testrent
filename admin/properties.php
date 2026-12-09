@@ -9,6 +9,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $act = $_POST['action'] ?? '';
     if (in_array($act, ['approved', 'rejected', 'flagged'], true)) {
         $pdo->prepare('UPDATE properties SET approval_status = ? WHERE id = ?')->execute([$act, $pid]);
+        $pInfo = $pdo->prepare('SELECT owner_id, title FROM properties WHERE id = ? LIMIT 1');
+        $pInfo->execute([$pid]);
+        if ($pi = $pInfo->fetch()) {
+            add_notification($pdo, (int)$pi['owner_id'], 'property', 'Property ' . ucfirst($act), 'Your property "' . $pi['title'] . '" was ' . $act . ' by Admin.', 'owner/properties.php');
+        }
         log_audit($pdo, (int)$admin['id'], 'property_moderation_' . $act, 'property', $pid, 'Approval status set to ' . $act);
     } elseif ($act === 'verify_kseb') {
         $pdo->prepare('UPDATE properties SET kseb_verified = 1 WHERE id = ?')->execute([$pid]);
@@ -18,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect('admin/properties.php');
 }
 
-$props = $pdo->query('SELECT p.*, u.full_name AS owner_name FROM properties p JOIN users u ON u.id = p.owner_id ORDER BY p.created_at DESC')->fetchAll();
+$props = $pdo->query("SELECT p.*, u.full_name AS owner_name FROM properties p JOIN users u ON u.id = p.owner_id ORDER BY FIELD(p.approval_status, 'pending', 'flagged', 'approved', 'rejected'), p.created_at DESC")->fetchAll();
 $dashSection = 'admin';
 $activeMenu = 'properties';
 $pageTitle = 'Property Moderation – Admin';

@@ -99,7 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 isset($_POST['bachelor_policy']) ? 1 : 0, isset($_POST['family_only_policy']) ? 1 : 0,
                 isset($_POST['student_policy']) ? 1 : 0, trim($_POST['gate_closing_time'] ?? ''), trim($_POST['security_facilities'] ?? ''),
                 $_POST['lifecycle_status'] ?? 'AVAILABLE',
-                ($isSuspicious || $isDupFlag) ? 'flagged' : 'approved',
+                ($isSuspicious || $isDupFlag) ? 'flagged' : 'pending',
                 $isSuspicious, $suspReason, $isDupFlag, $dupOfId,
                 LISTING_EXPIRY_DAYS
             ]);
@@ -113,9 +113,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
-            // Images
+            // Images (supports Primary/Cover selection)
             if (!empty($_FILES['images']['name'][0])) {
+                $primaryChoice = $_POST['primary_choice'] ?? 'new_0';
+                $primaryIdx = str_starts_with($primaryChoice, 'new_') ? (int)substr($primaryChoice, 4) : 0;
                 $imgStmt = $pdo->prepare('INSERT INTO property_images (property_id, image_path, is_primary) VALUES (?, ?, ?)');
+                $savedCount = 0;
                 foreach ($_FILES['images']['name'] as $idx => $name) {
                     if ($name === '') continue;
                     $file = [
@@ -127,16 +130,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ];
                     $up = upload_file($file, 'properties', ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'], 5242880);
                     if ($up['ok']) {
-                        $imgStmt->execute([$propId, $up['path'], $idx === 0 ? 1 : 0]);
+                        $isPrim = ($idx === $primaryIdx) ? 1 : 0;
+                        $imgStmt->execute([$propId, $up['path'], $isPrim]);
+                        $savedCount++;
+                    }
+                }
+                if ($savedCount > 0) {
+                    $chkPrim = $pdo->prepare('SELECT COUNT(*) FROM property_images WHERE property_id = ? AND is_primary = 1');
+                    $chkPrim->execute([$propId]);
+                    if ((int)$chkPrim->fetchColumn() === 0) {
+                        $pdo->prepare('UPDATE property_images SET is_primary = 1 WHERE property_id = ? ORDER BY id ASC LIMIT 1')->execute([$propId]);
                     }
                 }
             }
 
             $pdo->prepare('INSERT INTO property_status_history (property_id, old_status, new_status, changed_by, reason) VALUES (?, NULL, ?, ?, ?)')
-                ->execute([$propId, $_POST['lifecycle_status'] ?? 'AVAILABLE', $uid, 'Initial listing created']);
+                ->execute([$propId, $_POST['lifecycle_status'] ?? 'AVAILABLE', $uid, 'Initial listing submitted for admin review']);
+
+            $admins = $pdo->query("SELECT id FROM users WHERE role = 'admin'")->fetchAll(PDO::FETCH_COLUMN);
+            foreach ($admins as $aid) {
+                add_notification($pdo, (int)$aid, 'property', 'New Property Pending Review', $title . ' submitted by ' . $user['full_name'] . ' awaits approval.', 'admin/properties.php');
+            }
 
             $pdo->commit();
-            flash_set('success', ($isSuspicious || $isDupFlag) ? 'Property created and flagged for admin review.' : 'Property published successfully!');
+            flash_set('success', ($isSuspicious || $isDupFlag) ? 'Property submitted and flagged for admin review.' : 'Property submitted for Admin review! It will appear on the site once approved.');
             redirect('owner/properties.php');
         } catch (Throwable $e) {
             $pdo->rollBack();
@@ -159,7 +176,7 @@ require_once ROOT_PATH . '/includes/header.php';
       <div class="alert alert-danger"><div><?php foreach ($errors as $er) echo '<div>• ' . e($er) . '</div>'; ?></div></div>
     <?php endif; ?>
 
-    <form method="POST" enctype="multipart/form-data" class="card">
+    <form method="POST" enctype="multipart/form-data" class="card" id="addPropForm">
       <?= csrf_field() ?>
       <h3 style="margin-top:0;">Basic Information</h3>
       <div class="grid grid-2">
@@ -298,7 +315,18 @@ require_once ROOT_PATH . '/includes/header.php';
         <div class="form-group"><label class="form-label">Short Vertical Video Reel (MP4/WebM)</label><input type="file" name="video_reel" accept="video/mp4,video/webm" class="form-control"></div>
       </div>
       <div class="form-group"><label class="form-label">Property Rules</label><textarea name="property_rules" class="form-control" rows="2"></textarea></div>
-      <div class="form-group"><label class="form-label">Property Images (JPG/PNG/WebP)</label><input type="file" name="images[]" multiple accept="image/*" class="form-control"></div>
+      <div class="form-group">
+        <label class="form-label">Property Images (Multiple JPG, PNG, WEBP — Drag &amp; Drop or Click)</label>
+        <div id="addDropzone" class="img-dropzone">
+          <i class="fas fa-cloud-upload-alt" style="font-size:2rem;color:var(--coral);"></i>
+          <div style="font-weight:700;margin-top:6px;">Drag &amp; drop multiple property photos here or click to browse</div>
+          <div style="font-size:0.8rem;color:var(--text-muted);">Supports JPG, JPEG, PNG, WEBP (Max 5MB each). Click "Set Primary" to choose cover photo.</div>
+        </div>
+        <input type="file" id="addImgInput" name="images[]" multiple accept="image/jpeg,image/png,image/webp" style="display:none;">
+        <input type="hidden" name="primary_choice" id="addPrimaryChoice" value="new_0">
+        <div id="addNewImgGrid" class="img-preview-grid"></div>
+        <div id="addProgressWrap" class="upload-progress-wrap"><div id="addProgressBar" class="upload-progress-bar"></div></div>
+      </div>
 
       <button type="submit" class="btn btn-primary">Publish Property</button>
     </form>
@@ -399,6 +427,20 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   document.getElementById('geocodeBtn')?.addEventListener('click', runGeocode);
+});
+</script>
+<script src="<?= BASE_URL ?>/assets/js/property_images.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  new PropertyImageManager({
+    dropzoneId: 'addDropzone',
+    inputId: 'addImgInput',
+    newGridId: 'addNewImgGrid',
+    primaryInputId: 'addPrimaryChoice',
+    formId: 'addPropForm',
+    progressWrapId: 'addProgressWrap',
+    progressBarId: 'addProgressBar'
+  });
 });
 </script>
 <?php require_once ROOT_PATH . '/includes/footer.php'; ?>

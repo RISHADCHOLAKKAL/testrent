@@ -37,7 +37,8 @@ require_once ROOT_PATH . '/includes/header.php';
 <div class="dash-layout">
   <?php require_once ROOT_PATH . '/includes/dashboard_sidebar.php'; ?>
   <main class="dash-main">
-    <h2 style="margin-top:0;">My Rental Agreements</h2>
+    <h2 style="margin-top:0;">2. My Rental Agreements</h2>
+    <?php $flowStep = 2; $flowRole = 'tenant'; require ROOT_PATH . '/includes/rental_flow_stepper.php'; ?>
     <?php foreach ($list as $a): ?>
       <div class="card" style="margin-bottom:18px;">
         <div style="display:flex;justify-content:space-between;">

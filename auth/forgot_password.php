@@ -18,8 +18,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ->execute([$u['id'], $tokenHash]);
         // Local XAMPP environment: display generated reset link directly (no external paid SMTP)
         $resetLink = BASE_URL . '/auth/reset_password.php?token=' . $rawToken;
+        $msg = 'Password reset link generated (valid for 1 hour).';
+    } else {
+        $msg = 'No registered account found with that email address.';
     }
-    $msg = 'If an account matches that email, a password reset link has been generated (valid for 1 hour).';
 }
 
 $pageTitle = 'Forgot Password – Smart Home';

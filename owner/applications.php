@@ -11,7 +11,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $decision = $_POST['decision'] ?? '';
     $remarks = trim($_POST['owner_remarks'] ?? '');
 
-    $stmt = $pdo->prepare('SELECT ra.*, p.owner_id, p.title, p.monthly_rent, p.advance_amount, p.lifecycle_status, p.property_rules FROM rental_applications ra JOIN properties p ON p.id = ra.property_id WHERE ra.id = ? AND p.owner_id = ? LIMIT 1');
+    $stmt = $pdo->prepare('SELECT ra.*, p.owner_id, p.title, p.listing_type, p.monthly_rent, p.advance_amount, p.lifecycle_status, p.property_rules FROM rental_applications ra JOIN properties p ON p.id = ra.property_id WHERE ra.id = ? AND p.owner_id = ? LIMIT 1');
     $stmt->execute([$appId, $uid]);
     $app = $stmt->fetch();
 
@@ -30,8 +30,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare("UPDATE rental_applications SET status = 'approved', owner_remarks = ? WHERE id = ?")->execute([$remarks, $appId]);
                 $pdo->prepare("UPDATE rental_applications SET status = 'rejected', owner_remarks = 'Another application was approved' WHERE property_id = ? AND id != ? AND status = 'pending'")->execute([$app['property_id'], $appId]);
 
-                $pdo->prepare("UPDATE properties SET lifecycle_status = 'OCCUPIED' WHERE id = ?")->execute([$app['property_id']]);
-                $pdo->prepare("INSERT INTO property_status_history (property_id, old_status, new_status, changed_by, reason) VALUES (?, ?, 'OCCUPIED', ?, 'Rental application approved')")->execute([$app['property_id'], $app['lifecycle_status'], $uid]);
+                $newPropStatus = ($app['listing_type'] === 'sale') ? 'SOLD_OUT' : 'OCCUPIED';
+                $pdo->prepare('UPDATE properties SET lifecycle_status = ? WHERE id = ?')->execute([$newPropStatus, $app['property_id']]);
+                $pdo->prepare('INSERT INTO property_status_history (property_id, old_status, new_status, changed_by, reason) VALUES (?, ?, ?, ?, ?)')
+                    ->execute([$app['property_id'], $app['lifecycle_status'], $newPropStatus, $uid, 'Application approved (' . $newPropStatus . ')']);
 
                 $code = 'AGR-' . date('Y') . '-' . str_pad((string)$appId, 4, '0', STR_PAD_LEFT);
                 $startDate = $app['expected_move_in_date'] ?: date('Y-m-d');
@@ -48,12 +50,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $month = date('Y-m', strtotime($startDate));
                 $dueDate = date('Y-m-05', strtotime($startDate));
+                if ((float)$app['advance_amount'] > 0) {
+                    $pdo->prepare('INSERT INTO rent_payments (agreement_id, property_id, tenant_id, billing_month, due_date, amount, status) VALUES (?, ?, ?, "ADVANCE", ?, ?, "pending")')
+                        ->execute([$agrId, $app['property_id'], $app['tenant_id'], $startDate, $app['advance_amount']]);
+                }
                 $pdo->prepare('INSERT INTO rent_payments (agreement_id, property_id, tenant_id, billing_month, due_date, amount, status) VALUES (?, ?, ?, ?, ?, ?, "pending")')
                     ->execute([$agrId, $app['property_id'], $app['tenant_id'], $month, $dueDate, $app['monthly_rent']]);
 
-                add_notification($pdo, (int)$app['tenant_id'], 'application', 'Application Approved!', 'Your rental application for ' . $app['title'] . ' was approved. Agreement ' . $code . ' is active.', 'tenant/agreements.php');
+                add_notification($pdo, (int)$app['tenant_id'], 'application', 'Application Approved! Sign Agreement', 'Your application for ' . $app['title'] . ' was approved. Please E-Sign agreement ' . $code . '.', 'public/agreement_esign.php?id=' . $agrId);
                 $pdo->commit();
-                flash_set('success', 'Application approved! Property is now OCCUPIED and agreement ' . $code . ' generated.');
+                flash_set('success', 'Application approved! Agreement ' . $code . ' generated — please sign below to proceed to Advance & Rent Payment.');
+                redirect('public/agreement_esign.php?id=' . $agrId);
             } catch (Throwable $e) {
                 $pdo->rollBack();
                 flash_set('danger', 'Error approving application: ' . $e->getMessage());
@@ -79,7 +86,8 @@ require_once ROOT_PATH . '/includes/header.php';
 <div class="dash-layout">
   <?php require_once ROOT_PATH . '/includes/dashboard_sidebar.php'; ?>
   <main class="dash-main">
-    <h2 style="margin-top:0;">Rental Applications</h2>
+    <h2 style="margin-top:0;">1. Rental Applications</h2>
+    <?php $flowStep = 1; $flowRole = 'owner'; require ROOT_PATH . '/includes/rental_flow_stepper.php'; ?>
     <div class="card table-wrap">
       <table class="data-table">
         <thead><tr><th>Property</th><th>Applicant</th><th>Employment / Income</th><th>Move-in</th><th>Status</th><th>Decision</th></tr></thead>
@@ -94,7 +102,20 @@ require_once ROOT_PATH . '/includes/header.php';
                 <span class="badge badge-<?= e($ts['badge']) ?>" style="margin-left:4px;">Trust: <?= (int)$ts['score'] ?>/100</span>
                 <br><small><?= (int)$a['occupants_count'] ?> occupant(s)</small>
               </td>
-              <td><?= e($a['employment_info']) ?><br><small><?= format_inr($a['monthly_income']) ?>/mo</small></td>
+              <td>
+                <?= e($a['employment_info']) ?><br><small><?= format_inr($a['monthly_income']) ?>/mo</small>
+                <?php if (!empty($a['additional_info'])): ?>
+                  <div class="code-box-soft" style="margin-top:6px;padding:6px 8px;font-size:0.78rem;">
+                    <strong>Notes / Reply:</strong> <?= nl2br(e($a['additional_info'])) ?>
+                  </div>
+                <?php endif; ?>
+                <?php if (!empty($a['id_document_path']) || !empty($a['supporting_doc_path'])): ?>
+                  <div style="margin-top:4px;font-size:0.78rem;">
+                    <?php if (!empty($a['id_document_path'])): ?><a href="<?= BASE_URL . '/' . e($a['id_document_path']) ?>" target="_blank">ID Doc</a><?php endif; ?>
+                    <?php if (!empty($a['supporting_doc_path'])): ?> | <a href="<?= BASE_URL . '/' . e($a['supporting_doc_path']) ?>" target="_blank">Supporting Doc</a><?php endif; ?>
+                  </div>
+                <?php endif; ?>
+              </td>
               <td><?= e($a['expected_move_in_date']) ?></td>
               <td><span class="badge badge-info"><?= e($a['status']) ?></span></td>
               <td>

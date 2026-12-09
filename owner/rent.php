@@ -56,7 +56,7 @@ $payments = $pdo->prepare('
     JOIN users u ON u.id = rp.tenant_id
     LEFT JOIN payment_records pr ON pr.rent_payment_id = rp.id
     WHERE ra.owner_id = ?
-    ORDER BY rp.due_date DESC, rp.id DESC
+    ORDER BY FIELD(rp.billing_month, "ADVANCE") DESC, rp.due_date DESC, rp.id DESC
 ');
 $payments->execute([$uid]);
 $ledger = $payments->fetchAll();
@@ -70,9 +70,10 @@ require_once ROOT_PATH . '/includes/header.php';
   <?php require_once ROOT_PATH . '/includes/dashboard_sidebar.php'; ?>
   <main class="dash-main">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-      <h2 style="margin:0;">Rent Ledger &amp; Income Reports</h2>
+      <h2 style="margin:0;">3. Advance &amp; Monthly Rent Ledger</h2>
       <button onclick="window.print()" class="btn btn-outline btn-sm no-print"><i class="fas fa-print"></i> Print Statement</button>
     </div>
+    <?php $flowStep = 3; $flowRole = 'owner'; require ROOT_PATH . '/includes/rental_flow_stepper.php'; ?>
 
     <?php if ($agrList): ?>
     <form method="POST" class="card no-print" style="margin-bottom:20px;display:flex;gap:10px;align-items:end;flex-wrap:wrap;">
@@ -98,7 +99,13 @@ require_once ROOT_PATH . '/includes/header.php';
         <tbody>
           <?php foreach ($ledger as $r): ?>
             <tr>
-              <td><strong><?= e($r['billing_month']) ?></strong></td>
+              <td>
+                <?php if ($r['billing_month'] === 'ADVANCE'): ?>
+                  <span class="badge badge-coral">Advance Payment</span>
+                <?php else: ?>
+                  <strong>Rent: <?= e($r['billing_month']) ?></strong>
+                <?php endif; ?>
+              </td>
               <td><?= e($r['property_title']) ?><br><small><?= e($r['tenant_name']) ?></small></td>
               <td><?= format_inr($r['amount']) ?></td>
               <td><?= e($r['due_date']) ?></td>

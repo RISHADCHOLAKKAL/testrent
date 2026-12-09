@@ -20,7 +20,7 @@ $featured = $pdo->query("
     WHERE p.is_expired_hidden = 0 AND p.approval_status = 'approved'
       AND p.lifecycle_status IN ('AVAILABLE', 'VISIT_SCHEDULED', 'AVAILABLE_SOON')
     ORDER BY p.created_at DESC
-    LIMIT 4
+    LIMIT 8
 ")->fetchAll();
 
 $recommended = MLClient::getRecommendations($pdo, $user ? (int)$user['id'] : null, 3);
