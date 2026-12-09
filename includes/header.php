@@ -58,6 +58,7 @@ $langUrl = strtok($_SERVER['REQUEST_URI'] ?? '', '?') . '?' . http_build_query(a
       <li><a href="<?= BASE_URL ?>/public/browse.php"><?= e(t('nav_browse')) ?></a></li>
       <li><a href="<?= BASE_URL ?>/public/compare.php"><?= e(t('nav_compare')) ?></a></li>
       <li><a href="<?= BASE_URL ?>/public/services.php"><?= e(t('nav_services')) ?></a></li>
+      <li><a href="<?= BASE_URL ?>/public/smart_recommend.php">Smart Match</a></li>
       <li><a href="<?= BASE_URL ?>/public/calculators.php"><?= e(t('nav_calc')) ?></a></li>
     </ul>
 

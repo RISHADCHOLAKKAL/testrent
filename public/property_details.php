@@ -422,7 +422,7 @@ require_once ROOT_PATH . '/includes/header.php';
           Suggested Range: <?= format_inr($fairRent['min_range']) ?> – <?= format_inr($fairRent['max_range']) ?>
         </div>
         <?php if (!empty($fairRent['assessment'])): ?>
-          <?php $aBadge = $fairRent['assessment'] === 'Fairly Priced' ? 'success' : ($fairRent['assessment'] === 'Underpriced' ? 'teal' : 'danger'); ?>
+          <?php $aBadge = $fairRent['assessment'] === 'Reasonable' ? 'success' : ($fairRent['assessment'] === 'Low-priced' ? 'teal' : 'danger'); ?>
           <span class="badge badge-<?= $aBadge ?>"><?= e($fairRent['assessment']) ?></span>
         <?php endif; ?>
         <div style="font-size:0.78rem;color:var(--text-muted);margin-top:10px;">

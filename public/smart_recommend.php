@@ -148,7 +148,7 @@ require_once ROOT_PATH . '/includes/header.php';
           <div class="prop-body">
             <div class="prop-price"><?= format_inr($p['monthly_rent']) ?><span>/mo</span></div>
             <div style="font-size:0.8rem;color:var(--accent);font-weight:700;">
-              Est. Fair Rent: <?= format_inr($p['fair_rent']['predicted_rent']) ?> (<?= e($p['fair_rent']['assessment'] ?? 'Fairly Priced') ?>)
+              Est. Fair Rent: <?= format_inr($p['fair_rent']['predicted_rent']) ?> (<?= e($p['fair_rent']['assessment'] ?? 'Reasonable') ?>)
             </div>
             <a href="<?= BASE_URL ?>/public/property_details.php?id=<?= (int)$p['id'] ?>" class="prop-title"><?= e($p['title']) ?></a>
             <div class="prop-loc"><?= e($p['locality']) ?>, <?= e($p['district']) ?></div>

@@ -393,7 +393,8 @@ require_once ROOT_PATH . '/includes/header.php';
     <section id="sec-agreements" class="flow-section" style="margin-bottom:28px;">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
         <h3 style="margin:0;"><i class="fas fa-file-contract" style="color:var(--primary);"></i> 2. Rental Agreements, E-Sign &amp; Document Vault</h3>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <a href="<?= BASE_URL ?>/<?= $isOwner ? 'owner' : 'tenant' ?>/inspections.php" class="btn btn-outline btn-sm"><i class="fas fa-clipboard-check"></i> Condition Logs</a>
           <span class="badge badge-success"><?= count($currentAgreements) ?> Active / New</span>
           <span class="badge badge-secondary"><?= count($pastAgreements) ?> Past History</span>
         </div>

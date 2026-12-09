@@ -6,14 +6,13 @@ declare(strict_types=1);
 
 class MLClient
 {
-    private static function predictViaPythonCli(array $features): ?array
+    private static function runPythonScript(string $scriptFile, array $payload): ?array
     {
         if (!function_exists('proc_open')) {
             return null;
         }
-        $script = ROOT_PATH . DIRECTORY_SEPARATOR . 'ml' . DIRECTORY_SEPARATOR . 'predict.py';
-        $model = ROOT_PATH . DIRECTORY_SEPARATOR . 'ml' . DIRECTORY_SEPARATOR . 'models' . DIRECTORY_SEPARATOR . 'rent_model.joblib';
-        if (!is_file($script) || !is_file($model)) {
+        $script = ROOT_PATH . DIRECTORY_SEPARATOR . 'ml' . DIRECTORY_SEPARATOR . $scriptFile;
+        if (!is_file($script)) {
             return null;
         }
 
@@ -29,7 +28,7 @@ class MLClient
         if (!is_resource($proc)) {
             return null;
         }
-        fwrite($pipes[0], json_encode($features));
+        fwrite($pipes[0], json_encode($payload));
         fclose($pipes[0]);
         $out = stream_get_contents($pipes[1]);
         fclose($pipes[1]);
@@ -38,11 +37,21 @@ class MLClient
 
         if ($code === 0 && $out !== false && $out !== '') {
             $decoded = json_decode(trim($out), true);
-            if (is_array($decoded) && isset($decoded['predicted_rent'])) {
+            if (is_array($decoded)) {
                 return $decoded;
             }
         }
         return null;
+    }
+
+    private static function predictViaPythonCli(array $features): ?array
+    {
+        $model = ROOT_PATH . DIRECTORY_SEPARATOR . 'ml' . DIRECTORY_SEPARATOR . 'models' . DIRECTORY_SEPARATOR . 'rent_model.joblib';
+        if (!is_file($model)) {
+            return null;
+        }
+        $decoded = self::runPythonScript('predict.py', $features);
+        return (is_array($decoded) && isset($decoded['predicted_rent'])) ? $decoded : null;
     }
 
     public static function predictFairRent(PDO $pdo, array $features, ?int $propertyId = null, ?int $userId = null): array
@@ -149,11 +158,11 @@ class MLClient
             $diffAmount = $ownerRent - $result['predicted_rent'];
             $diffPct = ($diffAmount / $result['predicted_rent']) * 100;
             if ($diffPct > 12) {
-                $result['assessment'] = 'Overpriced';
+                $result['assessment'] = 'High-priced';
             } elseif ($diffPct < -12) {
-                $result['assessment'] = 'Underpriced';
+                $result['assessment'] = 'Low-priced';
             } else {
-                $result['assessment'] = 'Fairly Priced';
+                $result['assessment'] = 'Reasonable';
             }
             $result['diff_amount'] = round($diffAmount, 0);
             $result['diff_percent'] = round($diffPct, 1);
@@ -186,12 +195,81 @@ class MLClient
         $prefBhk = null;
 
         if ($userId) {
-            $s = $pdo->prepare('SELECT district, max_rent, bhk FROM search_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT 1');
+            $s = $pdo->prepare('SELECT district, property_type, max_rent, bhk FROM search_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT 5');
             $s->execute([$userId]);
-            if ($row = $s->fetch()) {
-                $prefDistrict = $row['district'];
-                $prefMaxRent = $row['max_rent'];
-                $prefBhk = $row['bhk'];
+            $searchRows = $s->fetchAll();
+            $queryTokens = [];
+            foreach ($searchRows as $sr) {
+                if (!$prefDistrict && !empty($sr['district'])) {
+                    $prefDistrict = $sr['district'];
+                    $prefMaxRent = $sr['max_rent'];
+                    $prefBhk = $sr['bhk'];
+                }
+                if (!empty($sr['district'])) $queryTokens[] = $sr['district'];
+                if (!empty($sr['property_type'])) $queryTokens[] = $sr['property_type'];
+                if (!empty($sr['bhk'])) $queryTokens[] = (int)$sr['bhk'] . 'bhk';
+            }
+
+            $fStmt = $pdo->prepare('SELECT property_id FROM favorites WHERE user_id = ?');
+            $fStmt->execute([$userId]);
+            $favIds = array_map('intval', $fStmt->fetchAll(PDO::FETCH_COLUMN));
+
+            $vStmt = $pdo->prepare('SELECT DISTINCT p.district, p.property_type FROM property_views pv JOIN properties p ON p.id = pv.property_id WHERE pv.user_id = ? ORDER BY pv.viewed_at DESC LIMIT 5');
+            $vStmt->execute([$userId]);
+            foreach ($vStmt->fetchAll() as $vr) {
+                if (!empty($vr['district'])) $queryTokens[] = $vr['district'];
+                if (!empty($vr['property_type'])) $queryTokens[] = $vr['property_type'];
+            }
+
+            // Try Python TF-IDF & Cosine Similarity Recommender
+            $candStmt = $pdo->query("
+                SELECT p.*,
+                       (SELECT image_path FROM property_images WHERE property_id = p.id ORDER BY is_primary DESC, id ASC LIMIT 1) AS primary_image,
+                       u.is_verified_owner
+                FROM properties p
+                JOIN users u ON u.id = p.owner_id
+                WHERE p.is_expired_hidden = 0 AND p.approval_status = 'approved'
+                  AND p.lifecycle_status IN ('AVAILABLE', 'VISIT_SCHEDULED', 'AVAILABLE_SOON')
+                LIMIT 100
+            ");
+            $candidates = $candStmt->fetchAll();
+            if ($candidates) {
+                $miniProps = array_map(fn($c) => [
+                    'id'                => (int)$c['id'],
+                    'district'          => $c['district'],
+                    'locality'          => $c['locality'],
+                    'property_type'     => $c['property_type'],
+                    'bedrooms'          => (int)$c['bedrooms'],
+                    'furnishing_status' => $c['furnishing_status'],
+                    'water_source'      => $c['water_source'],
+                    'views_count'       => (int)$c['views_count'],
+                ], $candidates);
+
+                $mlRecs = self::runPythonScript('recommend.py', [
+                    'properties'   => $miniProps,
+                    'query_tokens' => $queryTokens,
+                    'favorite_ids' => $favIds,
+                    'limit'        => $limit,
+                ]);
+                if ($mlRecs && !empty($mlRecs['recommendations'])) {
+                    $byId = [];
+                    foreach ($candidates as $c) {
+                        $byId[(int)$c['id']] = $c;
+                    }
+                    $ordered = [];
+                    foreach ($mlRecs['recommendations'] as $rec) {
+                        $pid = (int)($rec['property_id'] ?? 0);
+                        if (isset($byId[$pid])) {
+                            $row = $byId[$pid];
+                            $row['match_score'] = (int)($rec['match_score'] ?? 80);
+                            $row['match_reason'] = (string)($rec['reason'] ?? 'TF-IDF similarity match');
+                            $ordered[] = $row;
+                        }
+                    }
+                    if ($ordered) {
+                        return $ordered;
+                    }
+                }
             }
         }
 
