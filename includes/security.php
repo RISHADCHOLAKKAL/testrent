@@ -114,9 +114,9 @@ function upload_file(array $file, string $subdir, array $allowedMimes, int $maxB
 function add_notification(PDO $pdo, int $userId, string $type, string $title, string $message, ?string $link = null): void
 {
     try {
-        // Prevent duplicate unread notification spam within 5 minutes
-        $dup = $pdo->prepare('SELECT id FROM notifications WHERE user_id = ? AND type = ? AND title = ? AND is_read = 0 AND created_at > DATE_SUB(NOW(), INTERVAL 5 MINUTE) LIMIT 1');
-        $dup->execute([$userId, $type, $title]);
+        // Prevent exact duplicate unread notification spam within 5 minutes
+        $dup = $pdo->prepare('SELECT id FROM notifications WHERE user_id = ? AND type = ? AND title = ? AND message = ? AND is_read = 0 AND created_at > DATE_SUB(NOW(), INTERVAL 5 MINUTE) LIMIT 1');
+        $dup->execute([$userId, $type, $title, $message]);
         if ($dup->fetch()) {
             return;
         }
@@ -147,4 +147,168 @@ function property_image_url(?string $path): string
     }
     return BASE_URL . '/' . ltrim($path, '/');
 }
+
+function parse_provider_completion(?string $notes): array
+{
+    if (empty($notes)) {
+        return ['actual_cost' => null, 'notes' => '', 'owner_accepted' => false];
+    }
+    $decoded = json_decode($notes, true);
+    if (is_array($decoded) && array_key_exists('actual_cost', $decoded)) {
+        return [
+            'actual_cost' => $decoded['actual_cost'] !== null ? (float)$decoded['actual_cost'] : null,
+            'notes' => (string)($decoded['notes'] ?? ''),
+            'owner_accepted' => !empty($decoded['owner_accepted']),
+        ];
+    }
+    return ['actual_cost' => null, 'notes' => $notes, 'owner_accepted' => false];
+}
+
+function accept_completed_service(PDO $pdo, array $comp): array
+{
+    $parsed = parse_provider_completion($comp['provider_notes'] ?? null);
+    $actualCost = $parsed['actual_cost'];
+    if ($actualCost === null) {
+        $qStmt = $pdo->prepare('SELECT estimated_amount FROM service_quotations WHERE complaint_id = ? ORDER BY created_at DESC LIMIT 1');
+        $qStmt->execute([$comp['id']]);
+        $qAmt = $qStmt->fetchColumn();
+        $actualCost = $qAmt !== false ? (float)$qAmt : 0.0;
+    }
+
+    if (!$parsed['owner_accepted']) {
+        $updatedNotes = json_encode([
+            'actual_cost' => $actualCost,
+            'notes' => $parsed['notes'],
+            'owner_accepted' => true,
+        ], JSON_UNESCAPED_UNICODE);
+        $pdo->prepare('UPDATE owner_complaints SET provider_notes = ? WHERE id = ?')
+            ->execute([$updatedNotes, $comp['id']]);
+    }
+
+    $sp = null;
+    if (!empty($comp['assigned_provider_id'])) {
+        $spStmt = $pdo->prepare('SELECT name, phone, user_id FROM service_providers WHERE id = ? LIMIT 1');
+        $spStmt->execute([$comp['assigned_provider_id']]);
+        $sp = $spStmt->fetch() ?: null;
+    }
+
+    $updatedTicket = false;
+    if (preg_match('/\[Tenant Ticket (TKT-[A-Z0-9-]+)\]/', (string)($comp['description'] ?? ''), $m)) {
+        $tStmt = $pdo->prepare('SELECT * FROM maintenance_tickets WHERE ticket_number = ? AND property_id = ? LIMIT 1');
+        $tStmt->execute([$m[1], $comp['property_id']]);
+        if ($tk = $tStmt->fetch()) {
+            $resNotes = $parsed['notes'] !== '' ? $parsed['notes'] : ($tk['resolution_notes'] ?: 'Service completed and accepted by owner.');
+            $pdo->prepare("UPDATE maintenance_tickets SET status = 'Resolved', actual_cost = ?, technician_name = COALESCE(NULLIF(?, ''), technician_name), technician_phone = COALESCE(NULLIF(?, ''), technician_phone), resolution_notes = ? WHERE id = ?")
+                ->execute([
+                    $actualCost,
+                    $sp['name'] ?? '',
+                    $sp['phone'] ?? '',
+                    $resNotes,
+                    $tk['id']
+                ]);
+            add_notification(
+                $pdo,
+                (int)$tk['tenant_id'],
+                'maintenance',
+                'Maintenance Ticket ' . $tk['ticket_number'] . ' Resolved',
+                'Service for "' . $tk['title'] . '" has been completed and accepted. Actual Cost: ' . format_inr($actualCost) . '.',
+                'tenant/maintenance.php'
+            );
+            $updatedTicket = true;
+        }
+    }
+
+    if ($sp && !empty($sp['user_id']) && !$parsed['owner_accepted']) {
+        add_notification(
+            $pdo,
+            (int)$sp['user_id'],
+            'service',
+            'Service Completion Accepted',
+            'Owner accepted completion of ' . $comp['complaint_code'] . ' (Actual Cost: ' . format_inr($actualCost) . ').',
+            'service_provider/jobs.php'
+        );
+    }
+
+    return ['actual_cost' => $actualCost, 'updated_ticket' => $updatedTicket];
+}
+
+function get_system_setting(PDO $pdo, string $key, string $default = ''): string
+{
+    try {
+        $stmt = $pdo->prepare('SELECT setting_value FROM system_settings WHERE setting_key = ? LIMIT 1');
+        $stmt->execute([$key]);
+        $val = $stmt->fetchColumn();
+        return ($val !== false && $val !== null) ? (string)$val : $default;
+    } catch (Throwable $e) {
+        return $default;
+    }
+}
+
+function send_property_taken_messages(
+    PDO $pdo,
+    int $propertyId,
+    int $ownerId,
+    int $tenantId,
+    string $propertyTitle,
+    string $agreementCode = '',
+    string $statusLabel = 'OCCUPIED',
+    ?string $moveInDate = null
+): void {
+    if ($propertyId <= 0 || $ownerId <= 0 || $tenantId <= 0 || $ownerId === $tenantId) {
+        return;
+    }
+
+    $cStmt = $pdo->prepare('SELECT id, is_blocked FROM conversations WHERE property_id = ? AND tenant_id = ? LIMIT 1');
+    $cStmt->execute([$propertyId, $tenantId]);
+    $conv = $cStmt->fetch();
+
+    if (!$conv) {
+        $pdo->prepare('INSERT INTO conversations (property_id, owner_id, tenant_id, last_message_at) VALUES (?, ?, ?, NOW())')
+            ->execute([$propertyId, $ownerId, $tenantId]);
+        $convId = (int)$pdo->lastInsertId();
+        $isBlocked = 0;
+    } else {
+        $convId = (int)$conv['id'];
+        $isBlocked = (int)$conv['is_blocked'];
+    }
+
+    $marker = $agreementCode !== '' ? $agreementCode : $propertyTitle;
+    $dupChk = $pdo->prepare('SELECT id FROM messages WHERE conversation_id = ? AND message_text LIKE ? LIMIT 1');
+    $dupChk->execute([$convId, '[Auto-Message]%' . $marker . '%']);
+    if ($dupChk->fetch()) {
+        return;
+    }
+
+    $refPart = $agreementCode !== '' ? " (Agreement: {$agreementCode})" : '';
+    $movePart = $moveInDate ? " Move-in Date: {$moveInDate}." : '';
+
+    $msgToTenant = "[Auto-Message] Property \"{$propertyTitle}\" is now marked as {$statusLabel}{$refPart}.{$movePart} Please review the agreement, complete E-Sign, and proceed with payment.";
+    $msgToOwner  = "[Auto-Message] Property \"{$propertyTitle}\" has been taken ({$statusLabel}){$refPart}.{$movePart} Tenancy confirmation has been sent to the tenant.";
+
+    if ($isBlocked === 0) {
+        $insMsg = $pdo->prepare('INSERT INTO messages (conversation_id, sender_id, message_text) VALUES (?, ?, ?)');
+        $insMsg->execute([$convId, $ownerId, $msgToTenant]);
+        $insMsg->execute([$convId, $tenantId, $msgToOwner]);
+        $pdo->prepare('UPDATE conversations SET last_message_at = NOW() WHERE id = ?')->execute([$convId]);
+    }
+
+    add_notification(
+        $pdo,
+        $tenantId,
+        'message',
+        'Property Confirmed – Auto Message',
+        $msgToTenant,
+        'tenant/messages.php?conv_id=' . $convId
+    );
+    add_notification(
+        $pdo,
+        $ownerId,
+        'message',
+        'Property Taken – Auto Message',
+        $msgToOwner,
+        'owner/messages.php?conv_id=' . $convId
+    );
+}
+
+
 

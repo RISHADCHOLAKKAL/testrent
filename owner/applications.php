@@ -22,7 +22,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $actChk->execute([$app['property_id']]);
             if ($actChk->fetch()) {
                 flash_set('danger', 'This property already has an active rental agreement.');
-                redirect('owner/applications.php');
+                $returnTo = (!empty($_POST['return_to']) && str_starts_with($_POST['return_to'], 'public/rental_flow.php')) ? $_POST['return_to'] : 'public/rental_flow.php?portal=owner#sec-applications';
+                redirect($returnTo);
             }
 
             $pdo->beginTransaction();
@@ -58,6 +59,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ->execute([$agrId, $app['property_id'], $app['tenant_id'], $month, $dueDate, $app['monthly_rent']]);
 
                 add_notification($pdo, (int)$app['tenant_id'], 'application', 'Application Approved! Sign Agreement', 'Your application for ' . $app['title'] . ' was approved. Please E-Sign agreement ' . $code . '.', 'public/agreement_esign.php?id=' . $agrId);
+
+                $globalAutoMsg = get_system_setting($pdo, 'auto_message_on_property_taken', '1') === '1';
+                $sendAutoMsg = isset($_POST['auto_message_option_present'])
+                    ? !empty($_POST['auto_send_message'])
+                    : $globalAutoMsg;
+                if ($sendAutoMsg) {
+                    send_property_taken_messages($pdo, (int)$app['property_id'], $uid, (int)$app['tenant_id'], $app['title'], $code, $newPropStatus, $startDate);
+                }
+
                 $pdo->commit();
                 flash_set('success', 'Application approved! Agreement ' . $code . ' generated — please sign below to proceed to Advance & Rent Payment.');
                 redirect('public/agreement_esign.php?id=' . $agrId);
@@ -71,8 +81,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash_set('info', 'Application updated.');
         }
     }
-    redirect('owner/applications.php');
+    $returnTo = (!empty($_POST['return_to']) && str_starts_with($_POST['return_to'], 'public/rental_flow.php')) ? $_POST['return_to'] : 'public/rental_flow.php?portal=owner#sec-applications';
+    redirect($returnTo);
 }
+
+redirect('public/rental_flow.php?portal=owner#sec-applications');
 
 $stmt = $pdo->prepare('SELECT ra.*, p.title AS property_title, u.full_name AS tenant_name, u.email AS tenant_email FROM rental_applications ra JOIN properties p ON p.id = ra.property_id JOIN users u ON u.id = ra.tenant_id WHERE p.owner_id = ? ORDER BY ra.created_at DESC');
 $stmt->execute([$uid]);

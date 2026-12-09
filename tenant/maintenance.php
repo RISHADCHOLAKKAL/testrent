@@ -101,6 +101,7 @@ require_once ROOT_PATH . '/includes/header.php';
             </div>
             <div style="font-size:0.84rem;color:var(--text-muted);"><?= e($t['category']) ?> &bull; Priority: <?= e($t['priority']) ?> <?= $t['technician_name'] ? ' &bull; Tech: '.e($t['technician_name']) : '' ?></div>
             <p style="font-size:0.88rem;margin:6px 0;"><?= e($t['description']) ?></p>
+            <?php if ((float)$t['actual_cost'] > 0): ?><div style="font-size:0.84rem;"><strong>Actual Cost:</strong> <?= format_inr($t['actual_cost']) ?></div><?php endif; ?>
             <?php if ($t['resolution_notes']): ?><div style="font-size:0.84rem;color:var(--success);">Resolution: <?= e($t['resolution_notes']) ?></div><?php endif; ?>
             <?php if ($t['status'] === 'Resolved' && !$t['tenant_feedback']): ?>
               <form method="POST" style="display:flex;gap:6px;margin-top:6px;">

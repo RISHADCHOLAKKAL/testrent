@@ -15,6 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
 }
 
 $settings = $pdo->query('SELECT * FROM system_settings ORDER BY setting_key ASC')->fetchAll();
+$autoMsgEnabled = get_system_setting($pdo, 'auto_message_on_property_taken', '1');
 $audits = $pdo->query('SELECT al.*, u.full_name AS admin_name FROM admin_audit_logs al LEFT JOIN users u ON u.id = al.admin_id ORDER BY al.created_at DESC LIMIT 30')->fetchAll();
 $mlLogs = $pdo->query('SELECT * FROM rent_prediction_logs ORDER BY created_at DESC LIMIT 15')->fetchAll();
 
@@ -33,12 +34,21 @@ require_once ROOT_PATH . '/includes/header.php';
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="save_settings">
         <h3 style="margin-top:0;">System Settings</h3>
-        <?php foreach ($settings as $s): ?>
+        <?php foreach ($settings as $s):
+          if ($s['setting_key'] === 'auto_message_on_property_taken') continue;
+        ?>
           <div class="form-group">
             <label class="form-label"><?= e($s['setting_key']) ?></label>
             <input type="text" name="settings[<?= e($s['setting_key']) ?>]" class="form-control" value="<?= e($s['setting_value']) ?>">
           </div>
         <?php endforeach; ?>
+        <div class="form-group">
+          <label class="form-label">Auto-Send Messages to Owner &amp; Tenant When Property Is Taken</label>
+          <select name="settings[auto_message_on_property_taken]" class="form-control">
+            <option value="1" <?= $autoMsgEnabled === '1' ? 'selected' : '' ?>>Enabled (Automatically message Owner &amp; Tenant)</option>
+            <option value="0" <?= $autoMsgEnabled === '0' ? 'selected' : '' ?>>Disabled</option>
+          </select>
+        </div>
         <button type="submit" class="btn btn-primary btn-sm">Save Settings</button>
       </form>
 

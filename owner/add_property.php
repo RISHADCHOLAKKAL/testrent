@@ -198,7 +198,14 @@ require_once ROOT_PATH . '/includes/header.php';
             <?php foreach (PROPERTY_TYPES as $t): ?><option value="<?= e($t) ?>"><?= e($t) ?></option><?php endforeach; ?>
           </select>
         </div>
-        <div class="form-group"><label class="form-label">Monthly Rent (₹) *</label><input type="number" name="monthly_rent" class="form-control" required></div>
+        <div class="form-group">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
+            <label class="form-label" style="margin:0;">Monthly Rent (₹) *</label>
+            <button type="button" id="aiPredictRentBtn" class="btn btn-accent btn-sm" style="padding:2px 8px;font-size:0.74rem;"><i class="fas fa-robot"></i> AI Predict Rate</button>
+          </div>
+          <input type="number" name="monthly_rent" id="monthlyRentField" class="form-control" required>
+          <div id="aiRentHint" style="font-size:0.76rem;color:var(--text-muted);margin-top:4px;"></div>
+        </div>
         <div class="form-group"><label class="form-label">Advance Amount (₹)</label><input type="number" name="advance_amount" class="form-control" value="0"></div>
       </div>
       <div class="form-group">
@@ -231,8 +238,8 @@ require_once ROOT_PATH . '/includes/header.php';
           </select>
         </div>
         <div class="form-group"><label class="form-label">Locality *</label><input type="text" name="locality" id="localityField" class="form-control" required></div>
-        <div class="form-group"><label class="form-label">Municipality / Corp</label><input type="text" name="municipality" class="form-control"></div>
-        <div class="form-group"><label class="form-label">Panchayat</label><input type="text" name="panchayat" class="form-control"></div>
+        <div class="form-group"><label class="form-label">Municipality / Corp</label><input type="text" name="municipality" id="municipalityField" class="form-control"></div>
+        <div class="form-group"><label class="form-label">Panchayat</label><input type="text" name="panchayat" id="panchayatField" class="form-control"></div>
         <div class="form-group"><label class="form-label">PIN Code *</label><input type="text" name="pincode" id="pincodeField" class="form-control" required></div>
         <div class="form-group"><label class="form-label">Available Date *</label><input type="date" name="available_date" class="form-control" value="<?= date('Y-m-d') ?>" required></div>
       </div>
@@ -357,11 +364,186 @@ document.getElementById('aiWriteDescBtn')?.addEventListener('click', async () =>
   }
 });
 
+document.getElementById('aiPredictRentBtn')?.addEventListener('click', async () => {
+  const form = document.querySelector('#addPropForm');
+  const hint = document.getElementById('aiRentHint');
+  const btn = document.getElementById('aiPredictRentBtn');
+  const amenCount = form.querySelectorAll('input[name="amenities[]"]:checked').length;
+  btn.disabled = true;
+  hint.textContent = 'Predicting fair rate from Kerala ML dataset...';
+  try {
+    const res = await fetch(`${SmartHome.baseUrl}/api/ai_tools.php?action=predict_rent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        district: form.district.value,
+        locality: form.locality.value,
+        property_type: form.property_type.value,
+        bedrooms: form.bedrooms.value,
+        bathrooms: form.bathrooms.value,
+        built_up_area: form.built_up_area.value,
+        furnishing_status: form.furnishing_status.value,
+        parking: form.parking_availability.value,
+        water_source: form.water_source.value,
+        amenities_count: amenCount
+      })
+    });
+    const data = await res.json();
+    if (data.ok && data.predicted_rent) {
+      document.getElementById('monthlyRentField').value = Math.round(data.predicted_rent);
+      hint.innerHTML = `<span style="color:var(--success);font-weight:600;">Predicted: ₹${Number(data.predicted_rent).toLocaleString('en-IN')}/mo</span> (Range: ₹${Number(data.min_range).toLocaleString('en-IN')} – ₹${Number(data.max_range).toLocaleString('en-IN')})`;
+      SmartHome.toast('Predicted rate applied!');
+    } else {
+      hint.textContent = data.error || 'Could not predict rate.';
+    }
+  } catch (e) {
+    hint.textContent = 'Prediction failed. Please try again.';
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 // Automatic Location Detection via OpenStreetMap Nominatim Geocoding
 document.addEventListener('DOMContentLoaded', () => {
   const map = L.map('addPropMap').setView([10.0159, 76.3419], 8);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap' }).addTo(map);
   let marker = null;
+
+  const districtField = document.getElementById('districtField');
+  const localityField = document.getElementById('localityField');
+  const municipalityField = document.getElementById('municipalityField');
+  const panchayatField = document.getElementById('panchayatField');
+  const pincodeField = document.getElementById('pincodeField');
+  const fullAddressField = document.getElementById('fullAddressField');
+  const statusEl = document.getElementById('geocodeStatus');
+  const resBox = document.getElementById('geocodeResults');
+
+  const districtAliases = {
+    thiruvananthapuram: 'Thiruvananthapuram',
+    trivandrum: 'Thiruvananthapuram',
+    kollam: 'Kollam',
+    quilon: 'Kollam',
+    pathanamthitta: 'Pathanamthitta',
+    alappuzha: 'Alappuzha',
+    alleppey: 'Alappuzha',
+    kottayam: 'Kottayam',
+    idukki: 'Idukki',
+    ernakulam: 'Ernakulam',
+    kochi: 'Ernakulam',
+    cochin: 'Ernakulam',
+    thrissur: 'Thrissur',
+    trichur: 'Thrissur',
+    palakkad: 'Palakkad',
+    palghat: 'Palakkad',
+    malappuram: 'Malappuram',
+    kozhikode: 'Kozhikode',
+    calicut: 'Kozhikode',
+    wayanad: 'Wayanad',
+    wynad: 'Wayanad',
+    kannur: 'Kannur',
+    cannanore: 'Kannur',
+    kasaragod: 'Kasaragod',
+    kasargod: 'Kasaragod'
+  };
+
+  function matchKeralaDistrict(addr, displayName) {
+    const candidates = [
+      addr.state_district,
+      addr.district,
+      addr.county,
+      addr.city,
+      addr.state,
+      ...(displayName ? displayName.split(',').reverse() : [])
+    ].filter(Boolean);
+
+    for (const raw of candidates) {
+      const norm = String(raw).toLowerCase().replace(/\bdistrict\b/g, '').replace(/[^a-z]/g, '');
+      if (districtAliases[norm]) {
+        return districtAliases[norm];
+      }
+    }
+    for (const raw of candidates) {
+      const norm = String(raw).toLowerCase().replace(/\bdistrict\b/g, '').replace(/[^a-z]/g, '');
+      for (const [alias, canonical] of Object.entries(districtAliases)) {
+        if (norm.includes(alias)) {
+          return canonical;
+        }
+      }
+    }
+    return '';
+  }
+
+  function fillAddressFields(item) {
+    if (!item) return;
+    const addr = item.address || {};
+    const displayName = item.display_name || '';
+
+    const matchedDistrict = matchKeralaDistrict(addr, displayName);
+    if (matchedDistrict && districtField) {
+      districtField.value = matchedDistrict;
+    }
+
+    const locality =
+      addr.suburb ||
+      addr.neighbourhood ||
+      addr.quarter ||
+      addr.hamlet ||
+      addr.village ||
+      addr.town ||
+      addr.city_district ||
+      addr.city ||
+      addr.locality ||
+      addr.county ||
+      addr.road ||
+      (displayName ? displayName.split(',')[0].trim() : '');
+    if (localityField) {
+      localityField.value = locality;
+    }
+
+    const urbanBody = addr.municipality || addr.city || addr.town || '';
+    if (municipalityField && panchayatField) {
+      if (urbanBody) {
+        municipalityField.value = urbanBody;
+        panchayatField.value = '';
+      } else {
+        municipalityField.value = '';
+        panchayatField.value = addr.village || '';
+      }
+    }
+
+    let pin = (addr.postcode || '').trim();
+    if (!pin && displayName) {
+      const m = displayName.match(/\b[1-9]\d{5}\b/);
+      if (m) pin = m[0];
+    }
+    if (pincodeField) {
+      pincodeField.value = pin;
+    }
+
+    if (fullAddressField && displayName) {
+      fullAddressField.value = displayName;
+    }
+  }
+
+  async function reverseGeocode(lat, lng) {
+    statusEl.innerHTML = `<span style="color:var(--text-muted);">Detecting district, place &amp; PIN for (${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)})...</span>`;
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}`);
+      if (!r.ok) throw new Error('Reverse geocoding error');
+      const data = await r.json();
+      if (data && !data.error) {
+        fillAddressFields(data);
+        if (marker && data.display_name) {
+          marker.bindPopup(data.display_name).openPopup();
+        }
+        statusEl.innerHTML = `<span style="color:var(--success);font-weight:600;">✓ Location updated (${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}). Drag pin or click map to fine-tune.</span>`;
+        return;
+      }
+    } catch (err) {
+      // Fall back to coordinate confirmation below
+    }
+    statusEl.textContent = `Confirmed pin: ${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)} (could not auto-fill address details).`;
+  }
 
   function setPin(lat, lng, label) {
     document.getElementById('latField').value = Number(lat).toFixed(7);
@@ -373,16 +555,19 @@ document.addEventListener('DOMContentLoaded', () => {
       const pos = marker.getLatLng();
       document.getElementById('latField').value = pos.lat.toFixed(7);
       document.getElementById('lngField').value = pos.lng.toFixed(7);
-      document.getElementById('geocodeStatus').textContent = `Confirmed pin: ${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}`;
+      reverseGeocode(pos.lat, pos.lng);
     });
-    map.setView([lat, lng], 14);
-    document.getElementById('geocodeStatus').innerHTML = `<span style="color:var(--success);font-weight:600;">✓ Location detected (${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}). Drag pin to fine-tune.</span>`;
+    map.setView([lat, lng], Math.max(map.getZoom(), 14));
+    statusEl.innerHTML = `<span style="color:var(--success);font-weight:600;">✓ Location detected (${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}). Drag pin or click map to fine-tune.</span>`;
   }
+
+  map.on('click', (e) => {
+    setPin(e.latlng.lat, e.latlng.lng);
+    reverseGeocode(e.latlng.lat, e.latlng.lng);
+  });
 
   async function runGeocode() {
     const q = document.getElementById('locationSearchInput').value.trim();
-    const statusEl = document.getElementById('geocodeStatus');
-    const resBox = document.getElementById('geocodeResults');
     if (q.length < 3) {
       statusEl.innerHTML = '<span style="color:var(--danger);">Please enter at least 3 characters to search a location.</span>';
       return;
@@ -406,27 +591,25 @@ document.addEventListener('DOMContentLoaded', () => {
         btn.addEventListener('click', () => {
           const item = items[Number(btn.dataset.idx)];
           setPin(item.lat, item.lon, item.display_name);
-          const addr = item.address || {};
-          if (!document.getElementById('localityField').value) {
-            document.getElementById('localityField').value = addr.suburb || addr.town || addr.village || addr.city || '';
-          }
-          if (!document.getElementById('pincodeField').value && addr.postcode) {
-            document.getElementById('pincodeField').value = addr.postcode;
-          }
-          if (!document.getElementById('fullAddressField').value) {
-            document.getElementById('fullAddressField').value = item.display_name;
-          }
+          fillAddressFields(item);
           resBox.innerHTML = '';
         });
       });
-      // Auto-select first result immediately
+      // Auto-select first result immediately and populate form fields
       setPin(items[0].lat, items[0].lon, items[0].display_name);
+      fillAddressFields(items[0]);
     } catch (err) {
       statusEl.innerHTML = '<span style="color:var(--danger);">Unable to reach geocoding service. Check internet connection and try again.</span>';
     }
   }
 
   document.getElementById('geocodeBtn')?.addEventListener('click', runGeocode);
+  document.getElementById('locationSearchInput')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      runGeocode();
+    }
+  });
 });
 </script>
 <script src="<?= BASE_URL ?>/assets/js/property_images.js"></script>

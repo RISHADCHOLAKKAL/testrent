@@ -23,6 +23,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($act === 'mark_all_read') {
         $pdo->prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ?')->execute([$uid]);
         flash_set('success', 'All notifications marked as read.');
+    } elseif ($act === 'dismiss_one') {
+        $nid = (int)($_POST['notif_id'] ?? 0);
+        if ($nid > 0) {
+            $pdo->prepare('UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?')->execute([$nid, $uid]);
+        }
+        $ret = trim($_POST['return_to'] ?? '');
+        if ($ret !== '' && str_starts_with($ret, '/') && !str_starts_with($ret, '//')) {
+            header('Location: ' . $ret);
+            exit;
+        }
     } elseif ($act === 'save_prefs') {
         $pdo->prepare('
             UPDATE notification_preferences
@@ -43,7 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect('auth/notifications.php');
 }
 
-$notifs = $pdo->prepare('SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 50');
+$notifs = $pdo->prepare('SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 50');
 $notifs->execute([$uid]);
 $list = $notifs->fetchAll();
 

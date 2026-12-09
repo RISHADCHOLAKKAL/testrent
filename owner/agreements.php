@@ -20,6 +20,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare('INSERT INTO agreement_documents (agreement_id, uploaded_by, document_type, title, file_path) VALUES (?, ?, ?, ?, ?)')
                     ->execute([$agrId, $uid, $_POST['document_type'] ?? 'signed_agreement', trim($_POST['doc_title'] ?? 'Agreement Document'), $up['path']]);
                 flash_set('success', 'Document uploaded to Digital Vault.');
+            } else {
+                flash_set('danger', $up['error']);
+                redirect('public/rental_flow.php?portal=owner#sec-agreements');
             }
         } elseif ($action === 'renew') {
             $newEnd = date('Y-m-d', strtotime($agr['end_date'] . ' +11 months'));
@@ -35,8 +38,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash_set('success', 'Move-out confirmed. Property is now AVAILABLE again!');
         }
     }
-    redirect('owner/agreements.php');
+    $defaultReturn = ($action === 'upload_doc') ? 'public/rental_flow.php?portal=owner&tab=sec-rent#sec-rent' : 'public/rental_flow.php?portal=owner#sec-agreements';
+    $returnTo = (!empty($_POST['return_to']) && str_starts_with($_POST['return_to'], 'public/rental_flow.php')) ? $_POST['return_to'] : $defaultReturn;
+    redirect($returnTo);
 }
+
+redirect('public/rental_flow.php?portal=owner#sec-agreements');
 
 $agreements = $pdo->prepare('SELECT ra.*, p.title AS property_title, u.full_name AS tenant_name FROM rental_agreements ra JOIN properties p ON p.id = ra.property_id JOIN users u ON u.id = ra.tenant_id WHERE ra.owner_id = ? ORDER BY ra.created_at DESC');
 $agreements->execute([$uid]);

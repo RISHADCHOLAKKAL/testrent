@@ -54,7 +54,7 @@ $props = $pdo->query("SELECT id, title, district, visiting_hours FROM properties
 
 $searchQ = trim($_GET['q'] ?? '');
 $statusFilter = trim($_GET['status_filter'] ?? '');
-$vSql = 'SELECT pv.*, p.title AS property_title, p.district, p.locality FROM property_visits pv JOIN properties p ON p.id = pv.property_id WHERE pv.tenant_id = ?';
+$vSql = "SELECT pv.*, p.title AS property_title, p.district, p.locality, p.lifecycle_status, (SELECT COUNT(*) FROM rental_agreements ra WHERE ra.property_id = p.id AND ra.status IN ('active','notice_period')) AS active_agr_cnt FROM property_visits pv JOIN properties p ON p.id = pv.property_id WHERE pv.tenant_id = ?";
 $vParams = [$uid];
 if ($searchQ !== '') {
     $vSql .= ' AND (p.title LIKE ? OR p.district LIKE ? OR p.locality LIKE ?)';
@@ -139,17 +139,22 @@ require_once ROOT_PATH . '/includes/header.php';
                   <td><?= e($v['visit_date']) ?><br><small><?= e($v['time_slot']) ?></small></td>
                   <td><span class="badge badge-info"><?= e($v['status']) ?></span></td>
                   <td>
-                    <?php if ($v['status'] === 'approved'):
+                    <?php if (in_array($v['status'], ['approved', 'completed'], true)):
+                      $isTaken = in_array($v['lifecycle_status'], ['OCCUPIED', 'SOLD_OUT'], true) || (int)$v['active_agr_cnt'] > 0;
                       $appChk = $pdo->prepare("SELECT status FROM rental_applications WHERE property_id = ? AND tenant_id = ? AND status IN ('pending','approved') LIMIT 1");
                       $appChk->execute([$v['property_id'], $uid]);
                       $existingAppStatus = $appChk->fetchColumn();
                     ?>
-                      <?php if (!$existingAppStatus): ?>
+                      <?php if ($existingAppStatus): ?>
+                        <span class="badge badge-success">Application: <?= e($existingAppStatus) ?></span>
+                      <?php elseif ($isTaken): ?>
+                        <button type="button" class="btn btn-outline btn-sm" style="margin-bottom:4px;color:var(--danger);border-color:var(--danger);" onclick="alert('The property has already been sold.')">
+                          Already Occupied / Sold
+                        </button>
+                      <?php else: ?>
                         <a href="<?= BASE_URL ?>/tenant/apply.php?property_id=<?= (int)$v['property_id'] ?>&visit_id=<?= (int)$v['id'] ?>" class="btn btn-primary btn-sm" style="margin-bottom:4px;">
                           <i class="fas fa-file-signature"></i> Apply for Rental
                         </a>
-                      <?php else: ?>
-                        <span class="badge badge-success">Application: <?= e($existingAppStatus) ?></span>
                       <?php endif; ?>
                     <?php endif; ?>
                     <?php if (in_array($v['status'], ['pending', 'approved'], true)): ?>

@@ -16,8 +16,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pincode = trim($_POST['pincode'] ?? '');
         $occupation = trim($_POST['occupation'] ?? '');
         $bio = trim($_POST['bio'] ?? '');
-        $canOwner = isset($_POST['can_be_owner']) ? 1 : 0;
-        $canTenant = isset($_POST['can_be_tenant']) ? 1 : 0;
+        $isDualRoleEligible = !in_array($user['role'], ['admin', 'service_provider'], true);
+        $canOwner = $isDualRoleEligible ? (isset($_POST['can_be_owner']) ? 1 : 0) : (int)$user['can_be_owner'];
+        $canTenant = $isDualRoleEligible ? (isset($_POST['can_be_tenant']) ? 1 : 0) : (int)$user['can_be_tenant'];
 
         $photoPath = $user['profile_photo'];
         if (!empty($_FILES['profile_photo']['name'])) {
@@ -86,7 +87,11 @@ $logins = $pdo->prepare('SELECT * FROM login_history WHERE user_id = ? ORDER BY 
 $logins->execute([$uid]);
 $loginHist = $logins->fetchAll();
 
-$dashSection = $user['role'] === 'admin' ? 'admin' : (user_can_act_as($user, 'owner') ? 'owner' : 'tenant');
+$dashSection = match ($user['role']) {
+    'admin' => 'admin',
+    'service_provider' => 'service_provider',
+    default => user_can_act_as($user, 'owner') ? 'owner' : 'tenant',
+};
 $activeMenu = 'profile';
 $pageTitle = 'Profile & Security – Smart Home';
 require_once ROOT_PATH . '/includes/header.php';
@@ -156,10 +161,12 @@ require_once ROOT_PATH . '/includes/header.php';
             <label class="form-label">Bio</label>
             <textarea name="bio" class="form-control" rows="2"><?= e($prof['bio'] ?? '') ?></textarea>
           </div>
-          <div class="form-group" style="display:flex;gap:18px;">
-            <label><input type="checkbox" name="can_be_owner" <?= (int)$user['can_be_owner']?'checked':'' ?>> Enable Property Owner Role</label>
-            <label><input type="checkbox" name="can_be_tenant" <?= (int)$user['can_be_tenant']?'checked':'' ?>> Enable Tenant Role</label>
-          </div>
+          <?php if (!in_array($user['role'], ['admin', 'service_provider'], true)): ?>
+            <div class="form-group" style="display:flex;gap:18px;">
+              <label><input type="checkbox" name="can_be_owner" <?= (int)$user['can_be_owner']?'checked':'' ?>> Enable Property Owner Role</label>
+              <label><input type="checkbox" name="can_be_tenant" <?= (int)$user['can_be_tenant']?'checked':'' ?>> Enable Tenant Role</label>
+            </div>
+          <?php endif; ?>
           <button type="submit" class="btn btn-primary">Save Profile</button>
         </form>
 

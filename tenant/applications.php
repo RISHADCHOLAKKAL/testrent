@@ -23,8 +23,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'reply
         add_notification($pdo, (int)$app['owner_id'], 'application', 'Tenant Replied to Info Request', $user['full_name'] . ' replied on ' . $app['title'] . ': ' . mb_substr($reply, 0, 60), 'owner/applications.php');
         flash_set('success', 'Your reply has been sent to the owner for review.');
     }
-    redirect('tenant/applications.php');
+    $returnTo = (!empty($_POST['return_to']) && str_starts_with($_POST['return_to'], 'public/rental_flow.php')) ? $_POST['return_to'] : 'public/rental_flow.php?portal=tenant#sec-applications';
+    redirect($returnTo);
 }
+
+redirect('public/rental_flow.php?portal=tenant#sec-applications');
 
 $stmt = $pdo->prepare('SELECT ra.*, p.title AS property_title, p.monthly_rent, p.district FROM rental_applications ra JOIN properties p ON p.id = ra.property_id WHERE ra.tenant_id = ? ORDER BY ra.created_at DESC');
 $stmt->execute([$uid]);

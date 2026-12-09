@@ -22,8 +22,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'submi
         add_notification($pdo, (int)$agr['owner_id'], 'notice', 'Move-Out Notice Submitted', $user['full_name'] . ' submitted a move-out notice for ' . $expOut, 'owner/agreements.php');
         flash_set('success', 'Move-out notice submitted. Property status is now NOTICE PERIOD.');
     }
-    redirect('tenant/agreements.php');
+    $returnTo = (!empty($_POST['return_to']) && str_starts_with($_POST['return_to'], 'public/rental_flow.php')) ? $_POST['return_to'] : 'public/rental_flow.php?portal=tenant#sec-agreements';
+    redirect($returnTo);
 }
+
+redirect('public/rental_flow.php?portal=tenant#sec-agreements');
 
 $stmt = $pdo->prepare('SELECT ra.*, p.title AS property_title, u.full_name AS owner_name FROM rental_agreements ra JOIN properties p ON p.id = ra.property_id JOIN users u ON u.id = ra.owner_id WHERE ra.tenant_id = ? ORDER BY ra.created_at DESC');
 $stmt->execute([$uid]);

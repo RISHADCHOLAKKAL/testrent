@@ -34,10 +34,35 @@ if ($spId && $_SERVER['REQUEST_METHOD'] === 'POST') {
             flash_set('success', 'Quotation submitted to Owner.');
         } elseif ($act === 'update_status') {
             $newSt = $_POST['job_status'] ?? 'In Progress';
-            if (in_array($newSt, ['In Progress', 'Completed'], true)) {
+            if ($newSt === 'In Progress') {
                 $pdo->prepare('UPDATE owner_complaints SET job_status = ? WHERE id = ?')->execute([$newSt, $cid]);
-                add_notification($pdo, (int)$comp['owner_id'], 'service', 'Job Status: ' . $newSt, 'Complaint ' . $comp['complaint_code'] . ' marked as ' . $newSt, 'owner/complaints.php');
-                flash_set('success', 'Job status updated to ' . $newSt);
+                add_notification($pdo, (int)$comp['owner_id'], 'service', 'Job Status: In Progress', 'Complaint ' . $comp['complaint_code'] . ' marked as In Progress', 'owner/complaints.php');
+                flash_set('success', 'Job status updated to In Progress.');
+            } elseif ($newSt === 'Completed') {
+                $actualCost = max(0, (float)($_POST['actual_cost'] ?? 0));
+                $compNotes = trim($_POST['completion_notes'] ?? '');
+                $payload = json_encode([
+                    'actual_cost' => $actualCost,
+                    'notes' => $compNotes,
+                    'owner_accepted' => false,
+                ], JSON_UNESCAPED_UNICODE);
+
+                $pdo->prepare("UPDATE owner_complaints SET job_status = 'Completed', provider_notes = ? WHERE id = ?")
+                    ->execute([$payload, $cid]);
+
+                $qLatest = $pdo->prepare('SELECT id, status FROM service_quotations WHERE complaint_id = ? ORDER BY created_at DESC LIMIT 1');
+                $qLatest->execute([$cid]);
+                $lq = $qLatest->fetch();
+                if ((!$lq || $lq['status'] === 'rejected') && $actualCost > 0) {
+                    $pdo->prepare('INSERT INTO service_quotations (complaint_id, provider_id, estimated_amount, notes, status) VALUES (?, ?, ?, ?, "pending")')
+                        ->execute([$cid, $spId, $actualCost, $compNotes ?: 'Final service charge']);
+                } elseif ($lq && $lq['status'] === 'pending' && $actualCost > 0) {
+                    $pdo->prepare('UPDATE service_quotations SET estimated_amount = ?, notes = COALESCE(NULLIF(?, ""), notes) WHERE id = ?')
+                        ->execute([$actualCost, $compNotes, $lq['id']]);
+                }
+
+                add_notification($pdo, (int)$comp['owner_id'], 'service', 'Service Completed – Review & Accept', $sp['name'] . ' marked ' . $comp['complaint_code'] . ' as Completed (Actual Cost: ' . format_inr($actualCost) . '). Please review and accept.', 'owner/complaints.php');
+                flash_set('success', 'Job marked as Completed with Actual Cost ' . format_inr($actualCost) . '. Waiting for owner acceptance.');
             }
         }
     }
@@ -110,13 +135,43 @@ require_once ROOT_PATH . '/includes/header.php';
               </div>
             <?php endif; ?>
 
-            <form method="POST" style="display:flex;gap:8px;margin-top:10px;">
+            <?php if ($j['job_status'] === 'Accepted'): ?>
+              <form method="POST" style="margin-top:10px;">
+                <?= csrf_field() ?>
+                <input type="hidden" name="complaint_id" value="<?= (int)$j['id'] ?>">
+                <input type="hidden" name="action" value="update_status">
+                <button name="job_status" value="In Progress" class="btn btn-outline btn-sm">Mark In Progress</button>
+              </form>
+            <?php endif; ?>
+
+            <form method="POST" class="grid grid-3" style="align-items:end;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
               <?= csrf_field() ?>
               <input type="hidden" name="complaint_id" value="<?= (int)$j['id'] ?>">
               <input type="hidden" name="action" value="update_status">
-              <button name="job_status" value="In Progress" class="btn btn-outline btn-sm">Mark In Progress</button>
-              <button name="job_status" value="Completed" class="btn btn-success btn-sm">Mark Completed</button>
+              <input type="hidden" name="job_status" value="Completed">
+              <div>
+                <label class="form-label">Actual Cost (₹) *</label>
+                <input type="number" name="actual_cost" class="form-control" min="0" step="0.01" value="<?= $quote ? e((string)$quote['estimated_amount']) : '' ?>" placeholder="e.g. 850" required>
+              </div>
+              <div>
+                <label class="form-label">Completion / Resolution Notes</label>
+                <input type="text" name="completion_notes" class="form-control" placeholder="Work completed details...">
+              </div>
+              <div>
+                <button type="submit" class="btn btn-success btn-sm">Mark Completed</button>
+              </div>
             </form>
+          <?php elseif ($j['job_status'] === 'Completed'):
+            $compMeta = parse_provider_completion($j['provider_notes'] ?? null);
+          ?>
+            <div class="alert alert-<?= $compMeta['owner_accepted'] ? 'success' : 'info' ?>" style="margin-top:10px;">
+              <span>
+                <strong>Completed</strong>
+                <?php if ($compMeta['actual_cost'] !== null): ?> &bull; Actual Cost: <strong><?= format_inr($compMeta['actual_cost']) ?></strong><?php endif; ?>
+                <?php if ($compMeta['notes'] !== ''): ?> &bull; <?= e($compMeta['notes']) ?><?php endif; ?>
+                &bull; <?= $compMeta['owner_accepted'] ? 'Accepted by Owner' : 'Awaiting Owner Acceptance' ?>
+              </span>
+            </div>
           <?php endif; ?>
         </div>
       <?php endforeach; ?>

@@ -1,110 +1,125 @@
 """
-Train Fair Rent Prediction Model using MySQL data (with explicit demonstration fallback when DB rows < 20).
+Train Fair Rent Prediction Model from ml/kerala_rental_dataset_25000.csv.
 """
+import json
 import os
 import joblib
 import pandas as pd
-import mysql.connector
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestRegressor
+from sklearn.metrics import mean_absolute_error, r2_score
+from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 
-MODEL_DIR = os.path.join(os.path.dirname(__file__), "models")
+BASE_DIR = os.path.dirname(__file__)
+DATASET_PATH = os.path.join(BASE_DIR, "kerala_rental_dataset_25000.csv")
+MODEL_DIR = os.path.join(BASE_DIR, "models")
 MODEL_PATH = os.path.join(MODEL_DIR, "rent_model.joblib")
+STATS_PATH = os.path.join(MODEL_DIR, "dataset_stats.json")
 
-DB_CONFIG = {
-    "host": "127.0.0.1",
-    "user": "root",
-    "password": "",
-    "database": "smart_home_db",
-}
+CAT_COLS = ["district", "property_type", "furnishing_status", "parking", "water_source"]
+NUM_COLS = ["bedrooms", "bathrooms", "built_up_area", "amenities_count"]
 
 
-def fetch_db_properties():
-    try:
-        conn = mysql.connector.connect(**DB_CONFIG)
-        query = """
-            SELECT p.district, p.property_type, p.bedrooms, p.bathrooms, p.built_up_area,
-                   p.furnishing_status, p.parking_availability AS parking, p.water_source,
-                   p.monthly_rent,
-                   (SELECT COUNT(*) FROM property_amenities pa WHERE pa.property_id = p.id) AS amenities_count
-            FROM properties p
-            WHERE p.listing_type = 'rent' AND p.monthly_rent > 0
-        """
-        df = pd.read_sql(query, conn)
-        conn.close()
-        return df
-    except Exception as exc:
-        print(f"DB fetch warning: {exc}")
-        return pd.DataFrame()
+def load_dataset() -> pd.DataFrame:
+    if not os.path.exists(DATASET_PATH):
+        raise FileNotFoundError(f"Dataset not found: {DATASET_PATH}")
+    df = pd.read_csv(DATASET_PATH, keep_default_na=False)
+    for col in CAT_COLS:
+        df[col] = df[col].fillna("None" if col == "parking" else "Unknown").astype(str).str.strip()
+    for col in NUM_COLS + ["monthly_rent"]:
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+    df = df.dropna(subset=NUM_COLS + ["monthly_rent"])
+    return df[(df["monthly_rent"] > 0) & (df["built_up_area"] > 0)]
 
 
-def demo_baseline_dataframe():
-    """Clearly labeled demonstration training rows used only when DB has < 20 listings."""
-    rows = [
-        ("Ernakulam", "Apartment", 3, 3, 1450, "Semi-Furnished", "Car", "Pipeline", 8, 24000),
-        ("Ernakulam", "House", 2, 2, 1100, "Unfurnished", "Both", "Well", 4, 16500),
-        ("Ernakulam", "Flat", 1, 1, 600, "Fully-Furnished", "Two-Wheeler", "Pipeline", 6, 13000),
-        ("Thiruvananthapuram", "Villa", 3, 3, 2100, "Fully-Furnished", "Both", "Multiple", 10, 35000),
-        ("Thiruvananthapuram", "Flat", 1, 1, 620, "Fully-Furnished", "Two-Wheeler", "Borewell", 7, 11500),
-        ("Thiruvananthapuram", "Apartment", 2, 2, 1150, "Semi-Furnished", "Car", "Pipeline", 6, 18000),
-        ("Kozhikode", "Apartment", 2, 2, 1020, "Semi-Furnished", "Car", "Pipeline", 6, 14000),
-        ("Kozhikode", "House", 3, 2, 1500, "Unfurnished", "Car", "Well", 4, 19000),
-        ("Thrissur", "PG", 1, 1, 280, "Fully-Furnished", "Two-Wheeler", "Well", 4, 6500),
-        ("Thrissur", "House", 2, 2, 1050, "Unfurnished", "Car", "Well", 3, 12500),
-        ("Kottayam", "House", 3, 2, 1400, "Semi-Furnished", "Car", "Well", 5, 15500),
-        ("Kollam", "Flat", 2, 2, 950, "Unfurnished", "Two-Wheeler", "Pipeline", 4, 11000),
-    ]
-    cols = [
-        "district", "property_type", "bedrooms", "bathrooms", "built_up_area",
-        "furnishing_status", "parking", "water_source", "amenities_count", "monthly_rent"
-    ]
-    return pd.DataFrame(rows, columns=cols)
+def build_pipeline() -> Pipeline:
+    preprocessor = ColumnTransformer(
+        transformers=[
+            ("cat", OneHotEncoder(handle_unknown="ignore"), CAT_COLS),
+            ("num", "passthrough", NUM_COLS),
+        ]
+    )
+    return Pipeline([
+        ("prep", preprocessor),
+        ("reg", RandomForestRegressor(
+            n_estimators=80,
+            max_depth=18,
+            min_samples_leaf=3,
+            random_state=42,
+            n_jobs=-1,
+        )),
+    ])
+
+
+def export_dataset_stats(df: pd.DataFrame) -> None:
+    df = df.copy()
+    df["psf"] = df["monthly_rent"] / df["built_up_area"].clip(lower=1)
+
+    by_d_pt_f = {
+        f"{d}|{pt}|{f}": {
+            "avg_rent": round(float(grp["monthly_rent"].mean()), 2),
+            "avg_psf": round(float(grp["psf"].mean()), 4),
+            "count": int(len(grp)),
+        }
+        for (d, pt, f), grp in df.groupby(["district", "property_type", "furnishing_status"])
+    }
+    by_d_pt = {
+        f"{d}|{pt}": {
+            "avg_rent": round(float(grp["monthly_rent"].mean()), 2),
+            "avg_psf": round(float(grp["psf"].mean()), 4),
+            "count": int(len(grp)),
+        }
+        for (d, pt), grp in df.groupby(["district", "property_type"])
+    }
+    by_district = {
+        str(d): {
+            "avg_rent": round(float(grp["monthly_rent"].mean()), 2),
+            "avg_psf": round(float(grp["psf"].mean()), 4),
+            "count": int(len(grp)),
+        }
+        for d, grp in df.groupby("district")
+    }
+
+    with open(STATS_PATH, "w", encoding="utf-8") as fh:
+        json.dump({
+            "rows": int(len(df)),
+            "global_avg_psf": round(float(df["psf"].mean()), 4),
+            "by_district_type_furnishing": by_d_pt_f,
+            "by_district_type": by_d_pt,
+            "by_district": by_district,
+        }, fh)
 
 
 def train_and_save():
     os.makedirs(MODEL_DIR, exist_ok=True)
-    db_df = fetch_db_properties()
-    db_count = len(db_df)
-    is_preliminary = db_count < 20
+    df = load_dataset()
+    total_rows = len(df)
+    X = df[CAT_COLS + NUM_COLS]
+    y = df["monthly_rent"].astype(float)
 
-    if db_count >= 20:
-        train_df = db_df
-    elif db_count > 0:
-        train_df = pd.concat([db_df, demo_baseline_dataframe()], ignore_index=True)
-    else:
-        train_df = demo_baseline_dataframe()
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+    eval_pipe = build_pipeline()
+    eval_pipe.fit(X_train, y_train)
+    preds = eval_pipe.predict(X_test)
+    r2 = round(float(r2_score(y_test, preds)), 4)
+    mae = round(float(mean_absolute_error(y_test, preds)), 2)
 
-    cat_cols = ["district", "property_type", "furnishing_status", "parking", "water_source"]
-    num_cols = ["bedrooms", "bathrooms", "built_up_area", "amenities_count"]
-
-    preprocessor = ColumnTransformer(
-        transformers=[
-            ("cat", OneHotEncoder(handle_unknown="ignore"), cat_cols),
-            ("num", "passthrough", num_cols),
-        ]
-    )
-
-    pipeline = Pipeline([
-        ("prep", preprocessor),
-        ("reg", RandomForestRegressor(n_estimators=120, random_state=42)),
-    ])
-
-    X = train_df[cat_cols + num_cols]
-    y = train_df["monthly_rent"].astype(float)
+    pipeline = build_pipeline()
     pipeline.fit(X, y)
+    export_dataset_stats(df)
 
     artifact = {
         "pipeline": pipeline,
-        "db_rows": db_count,
-        "is_preliminary": is_preliminary,
+        "total_rows": total_rows,
+        "r2_score": r2,
+        "mae": mae,
     }
-    joblib.dump(artifact, MODEL_PATH)
-    print(f"Saved model to {MODEL_PATH} (db_rows={db_count}, preliminary={is_preliminary})")
+    joblib.dump(artifact, MODEL_PATH, compress=3)
+    print(f"Saved model to {MODEL_PATH} (rows={total_rows}, r2={r2}, mae={mae})")
     return artifact
 
 
 if __name__ == "__main__":
     train_and_save()
-

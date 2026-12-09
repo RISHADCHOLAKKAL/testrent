@@ -27,6 +27,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare('UPDATE properties SET lifecycle_status = ? WHERE id = ?')->execute([$newStatus, $propId]);
                 $pdo->prepare('INSERT INTO property_status_history (property_id, old_status, new_status, changed_by, reason) VALUES (?, ?, ?, ?, ?)')
                     ->execute([$propId, $prop['lifecycle_status'], $newStatus, $uid, trim($_POST['reason'] ?? 'Owner updated status')]);
+
+                $autoOn = isset($_POST['auto_message_option_present'])
+                    ? !empty($_POST['auto_send_message'])
+                    : (get_system_setting($pdo, 'auto_message_on_property_taken', '1') === '1');
+                if ($autoOn && in_array($newStatus, ['OCCUPIED', 'SOLD_OUT'], true)) {
+                    $agStmt = $pdo->prepare("SELECT agreement_code, tenant_id, start_date FROM rental_agreements WHERE property_id = ? AND owner_id = ? AND status IN ('active', 'notice_period') ORDER BY id DESC LIMIT 1");
+                    $agStmt->execute([$propId, $uid]);
+                    if ($ag = $agStmt->fetch()) {
+                        send_property_taken_messages($pdo, $propId, $uid, (int)$ag['tenant_id'], $prop['title'], $ag['agreement_code'], $newStatus, $ag['start_date']);
+                    } else {
+                        add_notification($pdo, $uid, 'property', 'Property Marked ' . $newStatus, '"' . $prop['title'] . '" has been marked as ' . $newStatus . '.', 'owner/properties.php');
+                    }
+                }
                 flash_set('success', 'Property status updated to ' . $newStatus);
             }
         } elseif ($action === 'delete_property') {
@@ -46,6 +59,7 @@ $stmt = $pdo->prepare("
 ");
 $stmt->execute([$uid]);
 $props = $stmt->fetchAll();
+$autoMsgDefaultOn = get_system_setting($pdo, 'auto_message_on_property_taken', '1') === '1';
 
 $dashSection = 'owner';
 $activeMenu = 'properties';
@@ -88,15 +102,19 @@ require_once ROOT_PATH . '/includes/header.php';
                 <button type="submit" class="btn btn-success btn-sm"><i class="fas fa-check"></i> Still Available</button>
               </form>
               <a href="<?= BASE_URL ?>/owner/edit_property.php?id=<?= (int)$p['id'] ?>" class="btn btn-outline btn-sm">Edit</a>
-              <form method="POST" style="margin:0;display:flex;gap:4px;">
+              <form method="POST" style="margin:0;display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="change_status">
+                <input type="hidden" name="auto_message_option_present" value="1">
                 <input type="hidden" name="property_id" value="<?= (int)$p['id'] ?>">
                 <select name="lifecycle_status" class="form-control" style="padding:4px 8px;font-size:0.8rem;width:auto;">
                   <?php foreach (LIFECYCLE_STATUSES as $k => $meta): ?>
                     <option value="<?= e($k) ?>" <?= $p['lifecycle_status']===$k?'selected':'' ?>><?= e($meta['label']) ?></option>
                   <?php endforeach; ?>
                 </select>
+                <label style="font-size:0.75rem;color:var(--text-muted);display:flex;align-items:center;gap:3px;">
+                  <input type="checkbox" name="auto_send_message" value="1" <?= $autoMsgDefaultOn ? 'checked' : '' ?>> Auto-Msg
+                </label>
                 <button type="submit" class="btn btn-outline btn-sm">Set</button>
               </form>
               <form method="POST" style="margin:0;margin-left:auto;" onsubmit="return confirm('Delete this property permanently?');">

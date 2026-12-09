@@ -16,8 +16,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo->beginTransaction();
         $pdo->prepare('UPDATE user_verifications SET status = ?, rejection_reason = ?, reviewed_by = ?, reviewed_at = NOW() WHERE id = ?')
             ->execute([$newStatus, $newStatus === 'rejected' ? $reason : null, $admin['id'], $vid]);
-        $pdo->prepare('UPDATE users SET verification_status = ?, is_verified_owner = IF(?="verified" AND (role="owner" OR can_be_owner=1), 1, is_verified_owner) WHERE id = ?')
-            ->execute([$newStatus, $newStatus, $v['user_id']]);
+        $pdo->prepare('UPDATE users SET verification_status = ?, is_verified_owner = IF(?="verified" AND (role="owner" OR can_be_owner=1), 1, IF(?="rejected", 0, is_verified_owner)) WHERE id = ?')
+            ->execute([$newStatus, $newStatus, $newStatus, $v['user_id']]);
 
         $msg = ($newStatus === 'verified')
             ? 'Your identity documents have been verified!'
@@ -70,7 +70,9 @@ require_once ROOT_PATH . '/includes/header.php';
                     <?= csrf_field() ?>
                     <input type="hidden" name="verif_id" value="<?= (int)$v['id'] ?>">
                     <input type="text" name="rejection_reason" class="form-control" placeholder="Rejection reason..." style="width:140px;font-size:0.78rem;padding:4px;">
-                    <button name="decision" value="verified" class="btn btn-success btn-sm">Approve</button>
+                    <?php if ($v['status'] !== 'verified'): ?>
+                      <button name="decision" value="verified" class="btn btn-success btn-sm">Approve</button>
+                    <?php endif; ?>
                     <button name="decision" value="rejected" class="btn btn-danger btn-sm">Reject</button>
                   </form>
                 </td>

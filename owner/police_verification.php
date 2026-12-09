@@ -4,23 +4,8 @@ $user = require_role('owner');
 $pdo = getDB();
 $uid = (int)$user['id'];
 
-$agreements = $pdo->prepare('
-    SELECT ra.*, p.title AS property_title, p.full_address, p.district, p.locality, p.pincode,
-           t.full_name AS tenant_name, t.mobile AS tenant_mobile, t.email AS tenant_email,
-           tp.address AS tenant_perm_address, tp.occupation AS tenant_occupation, tp.emergency_contact_name, tp.emergency_contact_phone,
-           app.id_document_path, app.family_or_roommate_details
-    FROM rental_agreements ra
-    JOIN properties p ON p.id = ra.property_id
-    JOIN users t ON t.id = ra.tenant_id
-    LEFT JOIN user_profiles tp ON tp.user_id = t.id
-    LEFT JOIN rental_applications app ON app.id = ra.application_id
-    WHERE ra.owner_id = ?
-    ORDER BY ra.created_at DESC
-');
-$agreements->execute([$uid]);
-$list = $agreements->fetchAll();
-
-$selectedId = (int)($_GET['agreement_id'] ?? ($list[0]['id'] ?? 0));
+$selectedId = (int)($_GET['agreement_id'] ?? 0);
+redirect('public/rental_flow.php?portal=owner' . ($selectedId > 0 ? '&agreement_id=' . $selectedId : '') . '#sec-police');
 $selected = null;
 foreach ($list as $item) {
     if ((int)$item['id'] === $selectedId) {
