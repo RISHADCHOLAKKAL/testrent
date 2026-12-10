@@ -58,7 +58,7 @@ require_once ROOT_PATH . '/includes/header.php';
   <?php require_once ROOT_PATH . '/includes/dashboard_sidebar.php'; ?>
   <main class="dash-main">
     <h2 style="margin-top:0;">2. Rental Agreements &amp; Digital Document Vault</h2>
-    <?php $flowStep = 2; $flowRole = 'owner'; require ROOT_PATH . '/includes/rental_flow_stepper.php'; ?>
+    <?php $flowStep = 3; $flowRole = 'owner'; require ROOT_PATH . '/includes/rental_flow_stepper.php'; ?>
     <p style="color:var(--text-muted);font-size:0.88rem;">Note: Generated agreement records are for structured tracking and do not constitute legally executed e-signatures unless a valid signing mechanism is used.</p>
 
     <?php foreach ($list as $a):
@@ -76,6 +76,7 @@ require_once ROOT_PATH . '/includes/header.php';
         </div>
 
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+          <a href="<?= BASE_URL ?>/public/final_quality_check.php?agreement_id=<?= (int)$a['id'] ?>" class="btn btn-accent btn-sm"><i class="fas fa-clipboard-check"></i> Final Quality Check</a>
           <a href="<?= BASE_URL ?>/public/agreement_esign.php?id=<?= (int)$a['id'] ?>" class="btn btn-primary btn-sm"><i class="fas fa-pen-nib"></i> E-Sign &amp; View PDF</a>
           <a href="<?= BASE_URL ?>/owner/police_verification.php?agreement_id=<?= (int)$a['id'] ?>" class="btn btn-outline btn-sm"><i class="fas fa-shield-alt"></i> Police Form</a>
           <form method="POST" style="margin:0;">

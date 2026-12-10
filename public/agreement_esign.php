@@ -24,8 +24,17 @@ if (!$agr) {
     redirect('index.php');
 }
 
+$fqcStmt = $pdo->prepare('SELECT fqc.*, su.full_name AS submitted_name, cu.full_name AS confirmed_name FROM final_quality_checks fqc JOIN users su ON su.id = fqc.submitted_by LEFT JOIN users cu ON cu.id = fqc.confirmed_by WHERE fqc.agreement_id = ? LIMIT 1');
+$fqcStmt->execute([$agrId]);
+$fqc = $fqcStmt->fetch();
+$isQualityConfirmed = ($fqc && $fqc['status'] === 'confirmed');
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_signature') {
     require_csrf();
+    if (!$isQualityConfirmed) {
+        flash_set('warning', 'Both Owner and Tenant must complete and confirm the Final Visit & Quality Check before signing the agreement.');
+        redirect('public/final_quality_check.php?agreement_id=' . $agrId);
+    }
     $sigData = trim($_POST['signature_data'] ?? '');
     if (str_starts_with($sigData, 'data:image/png;base64,')) {
         if ($uid === (int)$agr['owner_id']) {
@@ -57,7 +66,7 @@ $pageTitle = 'Kerala Rental Agreement & E-Signature – ' . $agr['agreement_code
 require_once ROOT_PATH . '/includes/header.php';
 ?>
 <div class="container" style="max-width:860px;margin:30px auto;">
-  <?php $flowStep = 2; $flowRole = ($uid === (int)$agr['owner_id']) ? 'owner' : 'tenant'; require ROOT_PATH . '/includes/rental_flow_stepper.php'; ?>
+  <?php $flowStep = 3; $flowRole = ($uid === (int)$agr['owner_id']) ? 'owner' : 'tenant'; require ROOT_PATH . '/includes/rental_flow_stepper.php'; ?>
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;" class="no-print">
     <a href="javascript:history.back()" class="btn btn-outline btn-sm">&larr; Back</a>
     <button onclick="window.print()" class="btn btn-primary btn-sm"><i class="fas fa-file-pdf"></i> Print / Save as PDF</button>
@@ -91,6 +100,33 @@ require_once ROOT_PATH . '/includes/header.php';
       <p><?= nl2br(e($agr['rules_and_conditions'])) ?></p>
     <?php endif; ?>
 
+    <?php if ($isQualityConfirmed):
+      $fqcItems = json_decode($fqc['items_json'], true) ?: [];
+    ?>
+      <h4>4. Final Visit &amp; Quality / Items Verification</h4>
+      <div class="code-box-soft" style="margin-bottom:14px;font-size:0.86rem;">
+        <strong>Final Visit Date:</strong> <?= e($fqc['visit_date']) ?> &bull;
+        <strong>Submitted By:</strong> <?= e($fqc['submitted_name']) ?> (<?= ucfirst(e($fqc['submitted_role'])) ?>) &bull;
+        <strong>Confirmed By:</strong> <?= e($fqc['confirmed_name']) ?> (<?= e($fqc['confirmed_at']) ?>)
+        <?php if ($fqc['overall_notes']): ?><br><strong>Notes:</strong> <?= e($fqc['overall_notes']) ?><?php endif; ?>
+        <?php if ($fqc['opposite_remarks']): ?><br><strong>Confirmation Remarks:</strong> <?= e($fqc['opposite_remarks']) ?><?php endif; ?>
+      </div>
+      <div class="table-wrap" style="margin-bottom:18px;">
+        <table class="data-table">
+          <thead><tr><th>Item / Quality Check</th><th>Verified Condition</th><th>Details</th></tr></thead>
+          <tbody>
+            <?php foreach ($fqcItems as $fi): ?>
+              <tr>
+                <td><?= e($fi['item']) ?></td>
+                <td><strong><?= e($fi['status']) ?></strong></td>
+                <td><?= e($fi['notes'] ?: '-') ?></td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+    <?php endif; ?>
+
     <div class="grid grid-2" style="margin-top:32px;padding-top:20px;border-top:1px solid var(--border);">
       <div>
         <strong>Owner Signature</strong>
@@ -116,7 +152,12 @@ require_once ROOT_PATH . '/includes/header.php';
       </div>
     </div>
 
-    <?php if ($uid === (int)$agr['owner_id'] || $uid === (int)$agr['tenant_id']): ?>
+    <?php if (!$isQualityConfirmed): ?>
+      <div class="alert alert-warning no-print" style="margin-top:24px;justify-content:space-between;flex-wrap:wrap;">
+        <span><i class="fas fa-clipboard-check"></i> <strong>Final Visit &amp; Quality Check Required:</strong> Both Owner and Tenant must confirm the quality/items check before signing this agreement.</span>
+        <a href="<?= BASE_URL ?>/public/final_quality_check.php?agreement_id=<?= $agrId ?>" class="btn btn-primary btn-sm">Open Final Visit &amp; Quality Check &rarr;</a>
+      </div>
+    <?php elseif ($uid === (int)$agr['owner_id'] || $uid === (int)$agr['tenant_id']): ?>
       <div class="no-print" style="margin-top:28px;padding-top:20px;border-top:1px dashed var(--border);">
         <h4 style="margin-top:0;">Draw Your Digital Signature</h4>
         <div class="sig-pad-wrap" style="max-width:440px;">

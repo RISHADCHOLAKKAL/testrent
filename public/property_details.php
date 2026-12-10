@@ -73,6 +73,15 @@ $fairRent = MLClient::predictFairRent($pdo, [
     'owner_rent'        => (float)$prop['monthly_rent'],
 ], $id, $user['id'] ?? null);
 
+$hazardPred = MLClient::predictHazardRisk($pdo, [
+    'district'       => $prop['district'],
+    'locality'       => $prop['locality'],
+    'latitude'       => $prop['latitude'],
+    'longitude'      => $prop['longitude'],
+    'flood_risk'     => $prop['flood_risk'],
+    'landslide_risk' => $prop['landslide_risk'],
+]);
+
 $simStmt = $pdo->prepare("
     SELECT p.*, (SELECT image_path FROM property_images WHERE property_id = p.id ORDER BY is_primary DESC, id ASC LIMIT 1) AS primary_image, u.is_verified_owner
     FROM properties p JOIN users u ON u.id = p.owner_id
@@ -428,6 +437,27 @@ require_once ROOT_PATH . '/includes/header.php';
         <div style="font-size:0.78rem;color:var(--text-muted);margin-top:10px;">
           Confidence: <?= e($fairRent['confidence']) ?>
         </div>
+      </div>
+
+      <!-- AI Hazard Condition Prediction Card -->
+      <div class="card" style="margin-bottom:22px;border-left:4px solid var(--<?= !empty($hazardPred['is_hazard']) ? 'danger' : 'success' ?>);">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <i class="fas fa-shield-virus" style="color:var(--<?= !empty($hazardPred['is_hazard']) ? 'danger' : 'success' ?>);font-size:1.15rem;"></i>
+            <h3 style="margin:0;">AI Hazard Condition Check</h3>
+          </div>
+          <span class="badge badge-<?= !empty($hazardPred['is_hazard']) ? 'danger' : 'success' ?>">
+            <?= e($hazardPred['hazard_label'] ?? 'Low Hazard Risk') ?>
+          </span>
+        </div>
+        <div style="font-size:0.86rem;color:var(--text-muted);margin-bottom:8px;">
+          Predicted Risk Probability: <strong><?= e((string)($hazardPred['risk_probability'] ?? 0)) ?>%</strong>
+        </div>
+        <ul style="margin:0;padding-left:18px;font-size:0.84rem;color:var(--text);">
+          <?php foreach ($hazardPred['risk_factors'] ?? [] as $rf): ?>
+            <li><?= e($rf) ?></li>
+          <?php endforeach; ?>
+        </ul>
       </div>
 
       <!-- Owner & Actions Card -->

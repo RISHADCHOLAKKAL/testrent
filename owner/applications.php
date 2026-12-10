@@ -58,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare('INSERT INTO rent_payments (agreement_id, property_id, tenant_id, billing_month, due_date, amount, status) VALUES (?, ?, ?, ?, ?, ?, "pending")')
                     ->execute([$agrId, $app['property_id'], $app['tenant_id'], $month, $dueDate, $app['monthly_rent']]);
 
-                add_notification($pdo, (int)$app['tenant_id'], 'application', 'Application Approved! Sign Agreement', 'Your application for ' . $app['title'] . ' was approved. Please E-Sign agreement ' . $code . '.', 'public/agreement_esign.php?id=' . $agrId);
+                add_notification($pdo, (int)$app['tenant_id'], 'application', 'Application Approved! Final Quality Check', 'Your application for ' . $app['title'] . ' was approved. Complete & confirm the Final Visit & Quality Check before signing agreement ' . $code . '.', 'public/final_quality_check.php?agreement_id=' . $agrId);
 
                 $globalAutoMsg = get_system_setting($pdo, 'auto_message_on_property_taken', '1') === '1';
                 $sendAutoMsg = isset($_POST['auto_message_option_present'])
@@ -69,8 +69,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 $pdo->commit();
-                flash_set('success', 'Application approved! Agreement ' . $code . ' generated — please sign below to proceed to Advance & Rent Payment.');
-                redirect('public/agreement_esign.php?id=' . $agrId);
+                flash_set('success', 'Application approved! Complete and confirm the Final Visit & Quality Check before signing Agreement ' . $code . '.');
+                redirect('public/final_quality_check.php?agreement_id=' . $agrId);
             } catch (Throwable $e) {
                 $pdo->rollBack();
                 flash_set('danger', 'Error approving application: ' . $e->getMessage());

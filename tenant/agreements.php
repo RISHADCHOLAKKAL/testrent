@@ -41,7 +41,7 @@ require_once ROOT_PATH . '/includes/header.php';
   <?php require_once ROOT_PATH . '/includes/dashboard_sidebar.php'; ?>
   <main class="dash-main">
     <h2 style="margin-top:0;">2. My Rental Agreements</h2>
-    <?php $flowStep = 2; $flowRole = 'tenant'; require ROOT_PATH . '/includes/rental_flow_stepper.php'; ?>
+    <?php $flowStep = 3; $flowRole = 'tenant'; require ROOT_PATH . '/includes/rental_flow_stepper.php'; ?>
     <?php foreach ($list as $a): ?>
       <div class="card" style="margin-bottom:18px;">
         <div style="display:flex;justify-content:space-between;">
@@ -52,7 +52,8 @@ require_once ROOT_PATH . '/includes/header.php';
           <span class="badge badge-info"><?= e($a['status']) ?></span>
         </div>
 
-        <div style="margin-top:10px;">
+        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
+          <a href="<?= BASE_URL ?>/public/final_quality_check.php?agreement_id=<?= (int)$a['id'] ?>" class="btn btn-accent btn-sm"><i class="fas fa-clipboard-check"></i> Final Quality Check</a>
           <a href="<?= BASE_URL ?>/public/agreement_esign.php?id=<?= (int)$a['id'] ?>" class="btn btn-primary btn-sm"><i class="fas fa-pen-nib"></i> View &amp; E-Sign Agreement</a>
         </div>
 

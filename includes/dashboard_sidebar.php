@@ -55,6 +55,7 @@ $u = current_user();
       <li><a href="<?= BASE_URL ?>/owner/add_property.php" class="<?= $activeMenu==='add_property'?'active':'' ?>"><i class="fas fa-plus-circle"></i> Add Property</a></li>
       <li><a href="<?= BASE_URL ?>/owner/visits.php" class="<?= $activeMenu==='visits'?'active':'' ?>"><i class="fas fa-calendar-check"></i> Visit Requests</a></li>
       <li><a href="<?= BASE_URL ?>/public/rental_flow.php?portal=owner" class="<?= $activeMenu==='rental_flow'?'active':'' ?>"><i class="fas fa-folder-open"></i> Applications &amp; Docs</a></li>
+      <li><a href="<?= BASE_URL ?>/public/final_quality_check.php?portal=owner" class="<?= $activeMenu==='quality_check'?'active':'' ?>"><i class="fas fa-clipboard-check"></i> Final Quality Check</a></li>
       <li><a href="<?= BASE_URL ?>/owner/complaints.php" class="<?= in_array($activeMenu, ['complaints','maintenance'], true)?'active':'' ?>"><i class="fas fa-tools"></i> Maintenance &amp; Complaints</a></li>
       <li><a href="<?= BASE_URL ?>/owner/questions.php" class="<?= $activeMenu==='questions'?'active':'' ?>"><i class="fas fa-question-circle"></i> Property Q&amp;A</a></li>
       <li><a href="<?= BASE_URL ?>/owner/notice_board.php" class="<?= $activeMenu==='notices'?'active':'' ?>"><i class="fas fa-bullhorn"></i> Notice Board</a></li>
@@ -68,6 +69,7 @@ $u = current_user();
       <li><a href="<?= BASE_URL ?>/tenant/favorites.php" class="<?= $activeMenu==='favorites'?'active':'' ?>"><i class="fas fa-heart"></i> Favorites &amp; Watchlist</a></li>
       <li><a href="<?= BASE_URL ?>/tenant/visits.php" class="<?= $activeMenu==='visits'?'active':'' ?>"><i class="fas fa-calendar-alt"></i> My Visits</a></li>
       <li><a href="<?= BASE_URL ?>/public/rental_flow.php?portal=tenant" class="<?= $activeMenu==='rental_flow'?'active':'' ?>"><i class="fas fa-folder-open"></i> Applications &amp; Docs</a></li>
+      <li><a href="<?= BASE_URL ?>/public/final_quality_check.php?portal=tenant" class="<?= $activeMenu==='quality_check'?'active':'' ?>"><i class="fas fa-clipboard-check"></i> Final Quality Check</a></li>
       <li><a href="<?= BASE_URL ?>/tenant/roommates.php" class="<?= $activeMenu==='roommates'?'active':'' ?>"><i class="fas fa-user-friends"></i> Roommate Split</a></li>
       <li><a href="<?= BASE_URL ?>/tenant/maintenance.php" class="<?= $activeMenu==='maintenance'?'active':'' ?>"><i class="fas fa-wrench"></i> Maintenance</a></li>
       <li><a href="<?= BASE_URL ?>/tenant/notice_board.php" class="<?= $activeMenu==='notices'?'active':'' ?>"><i class="fas fa-bullhorn"></i> Notice Board</a></li>

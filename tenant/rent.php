@@ -67,7 +67,7 @@ require_once ROOT_PATH . '/includes/header.php';
       <h2 style="margin:0;">3. Advance &amp; Monthly Rent Payments</h2>
       <button onclick="window.print()" class="btn btn-outline btn-sm no-print"><i class="fas fa-print"></i> Print Statement</button>
     </div>
-    <?php $flowStep = 3; $flowRole = 'tenant'; require ROOT_PATH . '/includes/rental_flow_stepper.php'; ?>
+    <?php $flowStep = 4; $flowRole = 'tenant'; require ROOT_PATH . '/includes/rental_flow_stepper.php'; ?>
 
     <div class="card table-wrap">
       <table class="data-table">

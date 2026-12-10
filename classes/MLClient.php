@@ -292,5 +292,78 @@ class MLClient
 
         return "Spacious {$bhk}BHK {$furn} {$ptype} offering {$area} sq.ft of comfortable living space in {$loc}, {$dist}. Equipped with reliable {$water} water availability, {$parking} parking, and easy access to nearby schools, hospitals, and public transport. Listed with verified KSEB connection and transparent rental terms.";
     }
+
+    public static function predictHazardRisk(PDO $pdo, array $features): array
+    {
+        $api = self::post('/predict_hazard', $features);
+        if ($api && isset($api['is_hazard'])) {
+            return $api;
+        }
+
+        // Data-driven PHP fallback using kerala_hazard_air_quality_50000.csv + property flags
+        $district = strtolower(trim((string)($features['district'] ?? '')));
+        $locality = strtolower(trim((string)($features['locality'] ?? '')));
+        $floodRep = (string)($features['flood_risk'] ?? 'Unknown');
+        $landslideRep = (string)($features['landslide_risk'] ?? 'Unknown');
+
+        $csvPath = ROOT_PATH . DIRECTORY_SEPARATOR . 'ml' . DIRECTORY_SEPARATOR . 'kerala_hazard_air_quality_50000.csv';
+        $floodSum = 0.0; $landSum = 0.0; $aqiSum = 0.0; $aqSum = 0.0; $cnt = 0;
+        $distFlood = 0.0; $distLand = 0.0; $distAqi = 0.0; $distAq = 0.0; $distCnt = 0;
+
+        if (is_file($csvPath) && ($fh = fopen($csvPath, 'r')) !== false) {
+            fgetcsv($fh); // skip header
+            while (($row = fgetcsv($fh)) !== false) {
+                if (count($row) < 8) continue;
+                $rDist = strtolower(trim($row[0]));
+                $rLoc = strtolower(trim($row[1]));
+                if ($rDist === $district) {
+                    $distFlood += (float)$row[4];
+                    $distLand += (float)$row[5];
+                    $distAq += (float)$row[6];
+                    $distAqi += (float)$row[7];
+                    $distCnt++;
+                    if ($locality !== '' && $rLoc === $locality) {
+                        $floodSum += (float)$row[4];
+                        $landSum += (float)$row[5];
+                        $aqSum += (float)$row[6];
+                        $aqiSum += (float)$row[7];
+                        $cnt++;
+                    }
+                }
+            }
+            fclose($fh);
+        }
+
+        $avgFlood = $cnt > 0 ? $floodSum / $cnt : ($distCnt > 0 ? $distFlood / $distCnt : 3.0);
+        $avgLand = $cnt > 0 ? $landSum / $cnt : ($distCnt > 0 ? $distLand / $distCnt : 2.0);
+        $avgAq = $cnt > 0 ? $aqSum / $cnt : ($distCnt > 0 ? $distAq / $distCnt : 7.0);
+        $avgAqi = $cnt > 0 ? $aqiSum / $cnt : ($distCnt > 0 ? $distAqi / $distCnt : 50.0);
+
+        $factors = [];
+        $riskScore = max($avgFlood, $avgLand);
+        if ($avgFlood >= 6.0) $factors[] = 'Elevated Flood Risk (Avg ' . round($avgFlood, 1) . '/10)';
+        if ($avgLand >= 6.0) $factors[] = 'Elevated Landslide Risk (Avg ' . round($avgLand, 1) . '/10)';
+        if ($avgAqi > 100 || $avgAq <= 4.0) {
+            $riskScore = max($riskScore, 7.0);
+            $factors[] = 'Air Quality Concern (Avg AQI ' . round($avgAqi, 0) . ')';
+        }
+        if ($floodRep === 'High') { $riskScore = max($riskScore, 8.5); $factors[] = 'Property Flood Risk: High'; }
+        if ($landslideRep === 'High') { $riskScore = max($riskScore, 8.8); $factors[] = 'Property Landslide Risk: High'; }
+
+        $isHazard = ($riskScore >= 6.0);
+        $prob = min(96.0, max(12.0, round(($riskScore / 10.0) * 100, 1)));
+        if (!$factors) {
+            $factors[] = $isHazard ? 'Combined regional hazard profile' : 'No major flood, landslide, or air quality hazard detected';
+        }
+
+        return [
+            'ok' => true,
+            'is_hazard' => $isHazard,
+            'hazard_label' => $isHazard ? 'Under Hazard Risk' : 'Safe / Low Hazard Risk',
+            'risk_probability' => $prob,
+            'risk_factors' => $factors,
+            'model_source' => 'kerala_hazard_50k_dataset',
+        ];
+    }
 }
 

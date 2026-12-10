@@ -173,6 +173,9 @@ $renderAgreementCard = function (array $a, bool $isPast = false) use ($pdo, $isO
       </div>
 
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+        <a href="<?= BASE_URL ?>/public/final_quality_check.php?agreement_id=<?= (int)$a['id'] ?>" class="btn btn-accent btn-sm">
+          <i class="fas fa-clipboard-check"></i> Final Visit &amp; Quality Check
+        </a>
         <a href="<?= BASE_URL ?>/public/agreement_esign.php?id=<?= (int)$a['id'] ?>" class="btn btn-primary btn-sm">
           <i class="fas fa-pen-nib"></i> <?= ($ownerSigned && $tenantSigned) || $isPast ? 'View Agreement PDF' : 'E-Sign & View PDF' ?>
         </a>
