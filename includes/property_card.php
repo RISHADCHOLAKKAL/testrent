@@ -4,22 +4,23 @@
  */
 $st = LIFECYCLE_STATUSES[$prop['lifecycle_status']] ?? ['label' => $prop['lifecycle_status'], 'badge' => 'secondary'];
 $isFav = in_array((int)$prop['id'], $userFavIds ?? [], true);
+$isSale = ($prop['listing_type'] ?? 'rent') === 'sale';
 ?>
 <div class="prop-card reveal">
   <div class="prop-img-wrap">
     <a href="<?= BASE_URL ?>/public/property_details.php?id=<?= (int)$prop['id'] ?>">
-      <img src="<?= e(property_image_url($prop['primary_image'] ?? null)) ?>" alt="<?= e($prop['title']) ?>">
+      <img src="<?= e(property_image_url($prop['primary_image'] ?? null)) ?>" alt="<?= e($prop['title']) ?>" loading="lazy">
     </a>
     <span class="badge badge-<?= e($st['badge']) ?> prop-status-tag"><?= e($st['label']) ?></span>
-    <span class="prop-type-tag"><?= e($prop['property_type']) ?></span>
+    <span class="prop-type-tag"><?= e($prop['property_type']) ?> &bull; <?= $isSale ? 'Sale' : 'Rent' ?></span>
     <button class="prop-fav-btn <?= $isFav ? 'active' : '' ?>" onclick="SmartHome.toggleFavorite(<?= (int)$prop['id'] ?>, this)" title="Save to Watchlist">
       <i class="fas fa-heart"></i>
     </button>
   </div>
   <div class="prop-body">
-    <div style="display:flex;justify-content:space-between;align-items:center;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
       <div class="prop-price">
-        <?= format_inr($prop['monthly_rent']) ?><span>/mo</span>
+        <?= format_inr($prop['monthly_rent']) ?><span><?= $isSale ? ' (Sale)' : '/mo' ?></span>
       </div>
       <?php if (!empty($prop['is_verified_owner'])): ?>
         <span class="badge badge-success" title="Verified Owner"><i class="fas fa-check-circle"></i> Verified</span>

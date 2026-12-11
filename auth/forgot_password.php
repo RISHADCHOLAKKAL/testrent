@@ -27,9 +27,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $pageTitle = 'Forgot Password – Smart Home';
 require_once ROOT_PATH . '/includes/header.php';
 ?>
-<div class="container" style="max-width:460px;margin:56px auto;">
+<div class="container" style="max-width:490px;margin:56px auto;">
   <div class="card">
-    <h2 style="margin-top:0;">Reset Password</h2>
+    <span class="badge badge-coral" style="margin-bottom:10px;"><i class="fas fa-key"></i> Account Recovery</span>
+    <h2 style="margin:0 0 6px;">Reset Password</h2>
+    <p style="color:var(--text-muted);font-size:0.88rem;margin:0 0 18px;">Enter your registered email address to generate a secure 1-hour reset link.</p>
     <?php if ($msg): ?>
       <div class="alert alert-info"><span><?= e($msg) ?></span></div>
     <?php endif; ?>
@@ -47,8 +49,9 @@ require_once ROOT_PATH . '/includes/header.php';
         <label class="form-label">Registered Email Address</label>
         <input type="email" name="email" class="form-control" required>
       </div>
-      <button type="submit" class="btn btn-primary" style="width:100%;">Generate Reset Link</button>
+      <button type="submit" class="btn btn-primary btn-lg" style="width:100%;">Generate Reset Link &rarr;</button>
     </form>
+    <p style="text-align:center;margin-top:16px;font-size:0.86rem;"><a href="<?= BASE_URL ?>/auth/login.php">&larr; Back to Sign In</a></p>
   </div>
 </div>
 <?php require_once ROOT_PATH . '/includes/footer.php'; ?>

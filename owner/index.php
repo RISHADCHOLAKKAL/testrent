@@ -64,10 +64,11 @@ require_once ROOT_PATH . '/includes/header.php';
 <div class="dash-layout">
   <?php require_once ROOT_PATH . '/includes/dashboard_sidebar.php'; ?>
   <main class="dash-main">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:22px;">
+    <div class="page-banner">
       <div>
-        <h2 style="margin:0;">Owner Property Portfolio</h2>
-        <p style="margin:4px 0 0;color:var(--text-muted);font-size:0.9rem;">Real-time portfolio performance, rent collection, and listing confirmations.</p>
+        <span class="badge" style="background:rgba(255,255,255,0.16);color:#fff;margin-bottom:8px;"><i class="fas fa-building"></i> Owner Portfolio</span>
+        <h2>Owner Property Portfolio</h2>
+        <p>Real-time portfolio performance, rent collection, and 15-day listing confirmations.</p>
       </div>
       <a href="<?= BASE_URL ?>/owner/add_property.php" class="btn btn-primary"><i class="fas fa-plus"></i> Add New Property</a>
     </div>
@@ -98,19 +99,19 @@ require_once ROOT_PATH . '/includes/header.php';
     <div class="grid grid-4" style="margin-bottom:24px;">
       <div class="card stat-card">
         <div><div class="stat-lbl">Total Properties</div><div class="stat-val"><?= (int)$stats['total_props'] ?></div></div>
-        <div class="stat-icon" style="background:#dbeafe;color:#1d4ed8;"><i class="fas fa-building"></i></div>
+        <div class="stat-icon" style="background:var(--primary-light);color:var(--primary);"><i class="fas fa-building"></i></div>
       </div>
       <div class="card stat-card">
         <div><div class="stat-lbl">Available / Occupied</div><div class="stat-val"><?= (int)$stats['avail_props'] ?> / <?= (int)$stats['occupied_props'] ?></div></div>
-        <div class="stat-icon" style="background:#dcfce7;color:#166534;"><i class="fas fa-key"></i></div>
+        <div class="stat-icon" style="background:rgba(33,122,75,0.14);color:var(--success);"><i class="fas fa-key"></i></div>
       </div>
       <div class="card stat-card">
         <div><div class="stat-lbl">Collected Rent</div><div class="stat-val"><?= format_inr($income['total_collected']) ?></div></div>
-        <div class="stat-icon" style="background:#ccfbf1;color:#115e59;"><i class="fas fa-rupee-sign"></i></div>
+        <div class="stat-icon" style="background:rgba(13,148,136,0.14);color:var(--teal);"><i class="fas fa-rupee-sign"></i></div>
       </div>
       <div class="card stat-card">
-        <div><div class="stat-lbl">Pending Rent / Maint.</div><div class="stat-val" style="font-size:1.25rem;"><?= format_inr($income['pending_rent']) ?> / <?= format_inr($maintCost) ?></div></div>
-        <div class="stat-icon" style="background:#fef3c7;color:#92400e;"><i class="fas fa-tools"></i></div>
+        <div><div class="stat-lbl">Pending Rent / Maint.</div><div class="stat-val" style="font-size:1.2rem;"><?= format_inr($income['pending_rent']) ?> / <?= format_inr($maintCost) ?></div></div>
+        <div class="stat-icon" style="background:rgba(240,106,78,0.14);color:var(--coral);"><i class="fas fa-tools"></i></div>
       </div>
     </div>
 

@@ -48,17 +48,13 @@ $langUrl = strtok($_SERVER['REQUEST_URI'] ?? '', '?') . '?' . http_build_query(a
 <body>
 <nav class="navbar">
   <div class="container navbar-inner">
-    <a href="<?= BASE_URL ?>/index.php" class="brand">
-      <span class="brand-icon"><i class="fas fa-home"></i></span>
-      <span>Smart Home</span>
-    </a>
-
+    <?php $curScript = $_SERVER['PHP_SELF'] ?? ''; ?>
     <ul class="nav-links" id="navLinks">
-      <li><a href="<?= BASE_URL ?>/index.php"><?= e(t('nav_home')) ?></a></li>
-      <li><a href="<?= BASE_URL ?>/public/browse.php"><?= e(t('nav_browse')) ?></a></li>
-      <li><a href="<?= BASE_URL ?>/public/compare.php"><?= e(t('nav_compare')) ?></a></li>
-      <li><a href="<?= BASE_URL ?>/public/services.php"><?= e(t('nav_services')) ?></a></li>
-      <li><a href="<?= BASE_URL ?>/public/calculators.php"><?= e(t('nav_calc')) ?></a></li>
+      <li><a href="<?= BASE_URL ?>/index.php" class="<?= str_ends_with($curScript, '/index.php') && !str_contains($curScript, '/owner/') && !str_contains($curScript, '/tenant/') && !str_contains($curScript, '/admin/') && !str_contains($curScript, '/service_provider/') ? 'active' : '' ?>"><?= e(t('nav_home')) ?></a></li>
+      <li><a href="<?= BASE_URL ?>/public/browse.php" class="<?= str_contains($curScript, '/browse.php') || str_contains($curScript, '/property_details.php') ? 'active' : '' ?>"><?= e(t('nav_browse')) ?></a></li>
+      <li><a href="<?= BASE_URL ?>/public/compare.php" class="<?= str_contains($curScript, '/compare.php') ? 'active' : '' ?>"><?= e(t('nav_compare')) ?></a></li>
+      <li><a href="<?= BASE_URL ?>/public/services.php" class="<?= str_contains($curScript, '/services.php') ? 'active' : '' ?>"><?= e(t('nav_services')) ?></a></li>
+      <li><a href="<?= BASE_URL ?>/public/calculators.php" class="<?= str_contains($curScript, '/calculators.php') ? 'active' : '' ?>"><?= e(t('nav_calc')) ?></a></li>
     </ul>
 
     <div class="nav-actions">

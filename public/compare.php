@@ -27,12 +27,13 @@ $pageTitle = 'Compare Properties – Smart Home';
 require_once ROOT_PATH . '/includes/header.php';
 ?>
 <div class="container" style="margin-top:28px;">
-  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
+  <div class="page-banner">
     <div>
-      <h1 style="margin:0;font-size:1.7rem;">Property Comparison</h1>
-      <p style="margin:4px 0 0;color:var(--text-muted);">Compare up to 4 properties side-by-side with differences highlighted.</p>
+      <span class="badge" style="background:rgba(255,255,255,0.16);color:#fff;margin-bottom:8px;"><i class="fas fa-columns"></i> Side-by-Side Specs</span>
+      <h1 style="font-size:1.85rem;">Property Comparison</h1>
+      <p>Compare up to 4 verified properties side-by-side with rent, risk, and amenity differences highlighted.</p>
     </div>
-    <button onclick="SmartHome.clearCompare(); window.location='<?= BASE_URL ?>/public/compare.php';" class="btn btn-outline btn-sm">Clear Selection</button>
+    <button onclick="SmartHome.clearCompare(); window.location='<?= BASE_URL ?>/public/compare.php';" class="btn btn-outline btn-sm" style="background:rgba(255,255,255,0.12);color:#fff !important;border-color:rgba(255,255,255,0.3);">Clear Selection</button>
   </div>
 
   <?php if (count($props) < 2): ?>

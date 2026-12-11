@@ -43,8 +43,14 @@ $pageTitle = 'Locality & Risk Information – Smart Home';
 require_once ROOT_PATH . '/includes/header.php';
 ?>
 <div class="container" style="margin-top:28px;">
-  <h1 style="margin-top:0;">Locality, Flood, Landslide &amp; Amenity Guide</h1>
-  <p style="color:var(--text-muted);">Admin-verified data is clearly marked. User-submitted updates remain marked as unverified until reviewed.</p>
+  <div class="page-banner">
+    <div>
+      <span class="badge" style="background:rgba(255,255,255,0.16);color:#fff;margin-bottom:8px;"><i class="fas fa-map-marked-alt"></i> Environmental &amp; Safety Guide</span>
+      <h1 style="font-size:1.85rem;">Locality, Flood, Landslide &amp; Amenity Guide</h1>
+      <p>Admin-verified data is clearly marked. Community updates remain marked unverified until reviewed.</p>
+    </div>
+    <a href="<?= BASE_URL ?>/public/browse.php" class="btn btn-primary btn-sm">Browse Properties &rarr;</a>
+  </div>
 
   <div class="grid grid-2" style="margin-bottom:28px;">
     <?php foreach ($rows as $r): ?>

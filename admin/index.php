@@ -58,20 +58,24 @@ require_once ROOT_PATH . '/includes/header.php';
 <div class="dash-layout">
   <?php require_once ROOT_PATH . '/includes/dashboard_sidebar.php'; ?>
   <main class="dash-main">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:20px;">
-      <h2 style="margin:0;">Administrator Analytics &amp; Control Center</h2>
-      <div class="no-print" style="display:flex;gap:8px;">
-        <a href="?export=csv" class="btn btn-outline btn-sm"><i class="fas fa-download"></i> Export CSV</a>
-        <button onclick="window.print()" class="btn btn-outline btn-sm"><i class="fas fa-print"></i> Print Report</button>
-        <a href="<?= BASE_URL ?>/cron/daily_tasks.php" target="_blank" class="btn btn-accent btn-sm"><i class="fas fa-clock"></i> Run Daily Cron</a>
+    <div class="page-banner">
+      <div>
+        <span class="badge" style="background:rgba(255,255,255,0.16);color:#fff;margin-bottom:8px;"><i class="fas fa-shield-alt"></i> Platform Governance</span>
+        <h2>Administrator Analytics &amp; Control Center</h2>
+        <p>Live oversight of user verification, Kerala listing moderation, demand metrics, and rent volume.</p>
+      </div>
+      <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a href="?export=csv" class="btn btn-outline btn-sm" style="background:rgba(255,255,255,0.14);color:#fff !important;border-color:rgba(255,255,255,0.3);"><i class="fas fa-download"></i> Export CSV</a>
+        <button onclick="window.print()" class="btn btn-outline btn-sm" style="background:rgba(255,255,255,0.14);color:#fff !important;border-color:rgba(255,255,255,0.3);"><i class="fas fa-print"></i> Print Report</button>
+        <a href="<?= BASE_URL ?>/cron/daily_tasks.php" target="_blank" class="btn btn-primary btn-sm"><i class="fas fa-clock"></i> Run Daily Cron</a>
       </div>
     </div>
 
     <div class="grid grid-4" style="margin-bottom:22px;">
-      <div class="card stat-card"><div><div class="stat-lbl">Users (Own / Ten)</div><div class="stat-val"><?= (int)$kpi['total_users'] ?></div><small><?= (int)$kpi['total_owners'] ?> / <?= (int)$kpi['total_tenants'] ?></small></div><div class="stat-icon" style="background:#dbeafe;color:#1d4ed8;"><i class="fas fa-users"></i></div></div>
-      <div class="card stat-card"><div><div class="stat-lbl">Properties (Avail / Occ)</div><div class="stat-val"><?= (int)$kpi['total_props'] ?></div><small><?= (int)$kpi['avail_props'] ?> / <?= (int)$kpi['occ_props'] ?></small></div><div class="stat-icon" style="background:#dcfce7;color:#166534;"><i class="fas fa-building"></i></div></div>
-      <div class="card stat-card"><div><div class="stat-lbl">Moderation / Reports</div><div class="stat-val"><?= (int)$kpi['pending_props'] ?> / <?= (int)$kpi['open_reports'] ?></div><small>Open Tickets: <?= (int)$kpi['open_tickets'] ?></small></div><div class="stat-icon" style="background:#fee2e2;color:#991b1b;"><i class="fas fa-flag"></i></div></div>
-      <div class="card stat-card"><div><div class="stat-lbl">Verified Rent Volume</div><div class="stat-val" style="font-size:1.35rem;"><?= format_inr($kpi['total_rent_collected']) ?></div><small>Apps: <?= (int)$kpi['total_apps'] ?></small></div><div class="stat-icon" style="background:#ccfbf1;color:#115e59;"><i class="fas fa-rupee-sign"></i></div></div>
+      <div class="card stat-card"><div><div class="stat-lbl">Users (Own / Ten)</div><div class="stat-val"><?= (int)$kpi['total_users'] ?></div><small style="color:var(--text-muted);"><?= (int)$kpi['total_owners'] ?> / <?= (int)$kpi['total_tenants'] ?></small></div><div class="stat-icon" style="background:var(--primary-light);color:var(--primary);"><i class="fas fa-users"></i></div></div>
+      <div class="card stat-card"><div><div class="stat-lbl">Properties (Avail / Occ)</div><div class="stat-val"><?= (int)$kpi['total_props'] ?></div><small style="color:var(--text-muted);"><?= (int)$kpi['avail_props'] ?> / <?= (int)$kpi['occ_props'] ?></small></div><div class="stat-icon" style="background:rgba(33,122,75,0.14);color:var(--success);"><i class="fas fa-building"></i></div></div>
+      <div class="card stat-card"><div><div class="stat-lbl">Moderation / Reports</div><div class="stat-val"><?= (int)$kpi['pending_props'] ?> / <?= (int)$kpi['open_reports'] ?></div><small style="color:var(--text-muted);">Open Tickets: <?= (int)$kpi['open_tickets'] ?></small></div><div class="stat-icon" style="background:rgba(240,106,78,0.14);color:var(--coral);"><i class="fas fa-flag"></i></div></div>
+      <div class="card stat-card"><div><div class="stat-lbl">Verified Rent Volume</div><div class="stat-val" style="font-size:1.35rem;"><?= format_inr($kpi['total_rent_collected']) ?></div><small style="color:var(--text-muted);">Apps: <?= (int)$kpi['total_apps'] ?></small></div><div class="stat-icon" style="background:rgba(13,148,136,0.14);color:var(--teal);"><i class="fas fa-rupee-sign"></i></div></div>
     </div>
 
     <div class="grid grid-2" style="margin-bottom:22px;">
@@ -113,19 +117,51 @@ require_once ROOT_PATH . '/includes/header.php';
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {
-  new Chart(document.getElementById('districtChart'), {
+  const readChartTheme = () => {
+    const cs = getComputedStyle(document.documentElement);
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    return {
+      text: cs.getPropertyValue('--text-muted').trim() || (dark ? '#A3B5AC' : '#64746B'),
+      grid: dark ? 'rgba(163, 181, 172, 0.14)' : 'rgba(29, 59, 47, 0.08)',
+      bar: dark ? '#7CC4A0' : '#214E3D'
+    };
+  };
+  let t = readChartTheme();
+  const distChart = new Chart(document.getElementById('districtChart'), {
     type: 'bar',
     data: {
       labels: <?= json_encode(array_column($distStats, 'district')) ?>,
-      datasets: [{ label: 'Listings', data: <?= json_encode(array_map('intval', array_column($distStats, 'cnt'))) ?>, backgroundColor: '#2563eb' }]
+      datasets: [{ label: 'Listings', data: <?= json_encode(array_map('intval', array_column($distStats, 'cnt'))) ?>, backgroundColor: t.bar, borderRadius: 8 }]
+    },
+    options: {
+      plugins: { legend: { labels: { color: t.text } } },
+      scales: {
+        x: { ticks: { color: t.text }, grid: { color: t.grid } },
+        y: { ticks: { color: t.text }, grid: { color: t.grid } }
+      }
     }
   });
-  new Chart(document.getElementById('typeChart'), {
+  const typeChart = new Chart(document.getElementById('typeChart'), {
     type: 'doughnut',
     data: {
       labels: <?= json_encode(array_column($typeStats, 'property_type')) ?>,
-      datasets: [{ data: <?= json_encode(array_map('intval', array_column($typeStats, 'cnt'))) ?>, backgroundColor: ['#2563eb','#0d9488','#d97706','#16a34a','#dc2626','#6366f1'] }]
+      datasets: [{ data: <?= json_encode(array_map('intval', array_column($typeStats, 'cnt'))) ?>, backgroundColor: ['#214E3D','#F06A4E','#4F7B66','#D97706','#0D9488','#7CC4A0'] }]
+    },
+    options: {
+      plugins: { legend: { labels: { color: t.text } } }
     }
+  });
+  window.addEventListener('sh:themechange', () => {
+    t = readChartTheme();
+    distChart.data.datasets[0].backgroundColor = t.bar;
+    distChart.options.plugins.legend.labels.color = t.text;
+    distChart.options.scales.x.ticks.color = t.text;
+    distChart.options.scales.x.grid.color = t.grid;
+    distChart.options.scales.y.ticks.color = t.text;
+    distChart.options.scales.y.grid.color = t.grid;
+    distChart.update();
+    typeChart.options.plugins.legend.labels.color = t.text;
+    typeChart.update();
   });
 });
 </script>

@@ -80,7 +80,13 @@ require_once ROOT_PATH . '/includes/header.php';
 <div class="dash-layout">
   <?php require_once ROOT_PATH . '/includes/dashboard_sidebar.php'; ?>
   <main class="dash-main">
-    <h2 style="margin-top:0;">Property Visits</h2>
+    <div class="page-banner">
+      <div>
+        <span class="badge" style="background:rgba(255,255,255,0.16);color:#fff;margin-bottom:8px;"><i class="fas fa-calendar-alt"></i> Physical Tours</span>
+        <h2>Property Visits</h2>
+        <p>Schedule time-slotted tours and apply right away once you inspect a home.</p>
+      </div>
+    </div>
     <div class="grid grid-3">
       <div class="card">
         <h3 style="margin-top:0;">Schedule a Visit</h3>

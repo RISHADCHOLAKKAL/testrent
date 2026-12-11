@@ -6,22 +6,29 @@ $dashSection = $dashSection ?? 'tenant';
 $activeMenu = $activeMenu ?? 'dashboard';
 $u = current_user();
 ?>
-<div class="no-print" style="display:none;padding:10px 14px;background:var(--primary-dark);color:#fff;justify-content:space-between;align-items:center;" id="mobileDashBar">
+<div class="no-print dash-mobile-bar" id="mobileDashBar">
   <strong><?= strtoupper(e($dashSection)) ?> MENU</strong>
   <button type="button" id="sideToggle" class="btn btn-primary btn-sm"><i class="fas fa-bars"></i> Menu</button>
 </div>
-<style>@media (max-width:1024px){#mobileDashBar{display:flex !important;}}</style>
 
 <aside class="dash-sidebar" id="dashSidebar">
-  <div style="padding: 0 12px 16px; border-bottom: 1px solid #2A5745; margin-bottom: 12px;">
-    <div style="font-weight:700;color:#fff;font-size:1rem;"><?= e($u['full_name']) ?></div>
-    <div style="font-size:0.76rem;color:#9DB8AA;margin-top:2px;">
-      <?= str_replace('_', ' ', strtoupper(e($dashSection))) ?> PORTAL
-      <?php if (($u['verification_status'] ?? '') === 'verified' || (int)$u['is_verified_owner'] === 1): ?>
-        <span class="badge badge-success" style="margin-left:4px;">Verified</span>
-      <?php elseif (($u['verification_status'] ?? '') === 'pending'): ?>
-        <span class="badge badge-warning" style="margin-left:4px;">Pending</span>
-      <?php endif; ?>
+  <?php
+    $uName = trim((string)($u['full_name'] ?? 'User'));
+    $uParts = preg_split('/\s+/', $uName);
+    $uInit = strtoupper(substr($uParts[0] ?? 'U', 0, 1) . substr($uParts[1] ?? '', 0, 1));
+  ?>
+  <div class="dash-user-card">
+    <div class="dash-avatar"><?= e($uInit) ?></div>
+    <div style="min-width:0;flex:1;">
+      <div class="dash-user-name"><?= e($u['full_name']) ?></div>
+      <div class="dash-user-meta">
+        <span><?= str_replace('_', ' ', strtoupper(e($dashSection))) ?></span>
+        <?php if (($u['verification_status'] ?? '') === 'verified' || (int)$u['is_verified_owner'] === 1): ?>
+          <span class="badge badge-success" style="padding:2px 8px;font-size:0.68rem;">Verified</span>
+        <?php elseif (($u['verification_status'] ?? '') === 'pending'): ?>
+          <span class="badge badge-warning" style="padding:2px 8px;font-size:0.68rem;">Pending</span>
+        <?php endif; ?>
+      </div>
     </div>
   </div>
 
@@ -55,7 +62,6 @@ $u = current_user();
       <li><a href="<?= BASE_URL ?>/owner/add_property.php" class="<?= $activeMenu==='add_property'?'active':'' ?>"><i class="fas fa-plus-circle"></i> Add Property</a></li>
       <li><a href="<?= BASE_URL ?>/owner/visits.php" class="<?= $activeMenu==='visits'?'active':'' ?>"><i class="fas fa-calendar-check"></i> Visit Requests</a></li>
       <li><a href="<?= BASE_URL ?>/public/rental_flow.php?portal=owner" class="<?= $activeMenu==='rental_flow'?'active':'' ?>"><i class="fas fa-folder-open"></i> Applications &amp; Docs</a></li>
-      <li><a href="<?= BASE_URL ?>/public/final_quality_check.php?portal=owner" class="<?= $activeMenu==='quality_check'?'active':'' ?>"><i class="fas fa-clipboard-check"></i> Final Quality Check</a></li>
       <li><a href="<?= BASE_URL ?>/owner/complaints.php" class="<?= in_array($activeMenu, ['complaints','maintenance'], true)?'active':'' ?>"><i class="fas fa-tools"></i> Maintenance &amp; Complaints</a></li>
       <li><a href="<?= BASE_URL ?>/owner/questions.php" class="<?= $activeMenu==='questions'?'active':'' ?>"><i class="fas fa-question-circle"></i> Property Q&amp;A</a></li>
       <li><a href="<?= BASE_URL ?>/owner/notice_board.php" class="<?= $activeMenu==='notices'?'active':'' ?>"><i class="fas fa-bullhorn"></i> Notice Board</a></li>
@@ -69,7 +75,6 @@ $u = current_user();
       <li><a href="<?= BASE_URL ?>/tenant/favorites.php" class="<?= $activeMenu==='favorites'?'active':'' ?>"><i class="fas fa-heart"></i> Favorites &amp; Watchlist</a></li>
       <li><a href="<?= BASE_URL ?>/tenant/visits.php" class="<?= $activeMenu==='visits'?'active':'' ?>"><i class="fas fa-calendar-alt"></i> My Visits</a></li>
       <li><a href="<?= BASE_URL ?>/public/rental_flow.php?portal=tenant" class="<?= $activeMenu==='rental_flow'?'active':'' ?>"><i class="fas fa-folder-open"></i> Applications &amp; Docs</a></li>
-      <li><a href="<?= BASE_URL ?>/public/final_quality_check.php?portal=tenant" class="<?= $activeMenu==='quality_check'?'active':'' ?>"><i class="fas fa-clipboard-check"></i> Final Quality Check</a></li>
       <li><a href="<?= BASE_URL ?>/tenant/roommates.php" class="<?= $activeMenu==='roommates'?'active':'' ?>"><i class="fas fa-user-friends"></i> Roommate Split</a></li>
       <li><a href="<?= BASE_URL ?>/tenant/maintenance.php" class="<?= $activeMenu==='maintenance'?'active':'' ?>"><i class="fas fa-wrench"></i> Maintenance</a></li>
       <li><a href="<?= BASE_URL ?>/tenant/notice_board.php" class="<?= $activeMenu==='notices'?'active':'' ?>"><i class="fas fa-bullhorn"></i> Notice Board</a></li>

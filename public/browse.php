@@ -40,14 +40,15 @@ $pageTitle = 'Browse Properties – Smart Home';
 require_once ROOT_PATH . '/includes/header.php';
 ?>
 <div class="container" style="margin-top:28px;">
-  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
+  <div class="page-banner">
     <div>
-      <h1 style="margin:0;font-size:1.7rem;">Browse Properties</h1>
-      <p style="margin:4px 0 0;color:var(--text-muted);font-size:0.92rem;" id="resultCountText">Loading properties...</p>
+      <span class="badge" style="background:rgba(255,255,255,0.16);color:#fff;margin-bottom:8px;"><i class="fas fa-compass"></i> Verified Discovery</span>
+      <h1 style="font-size:1.85rem;">Browse Verified Kerala Properties</h1>
+      <p id="resultCountText" style="margin-top:4px;">Loading properties...</p>
     </div>
-    <div style="display:flex;gap:10px;align-items:center;">
-      <button type="button" class="btn btn-outline btn-sm" id="toggleMapBtn"><i class="fas fa-map-marked-alt"></i> Map View</button>
-      <select id="sortSelect" class="form-control" style="width:auto;">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+      <button type="button" class="btn btn-outline btn-sm" id="toggleMapBtn" style="background:rgba(255,255,255,0.12);color:#fff !important;border-color:rgba(255,255,255,0.3);"><i class="fas fa-map-marked-alt"></i> Map View</button>
+      <select id="sortSelect" class="form-control" style="width:auto;min-width:170px;">
         <option value="newest" <?= ($_GET['sort']??'')==='newest'?'selected':'' ?>>Recently Added</option>
         <option value="rent_asc" <?= ($_GET['sort']??'')==='rent_asc'?'selected':'' ?>>Lowest Rent</option>
         <option value="rent_desc" <?= ($_GET['sort']??'')==='rent_desc'?'selected':'' ?>>Highest Rent</option>

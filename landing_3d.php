@@ -48,7 +48,7 @@ html, body {
 /* Sticky Cinematic 3D Diorama Track */
 .l3d-scroll-track {
   position: relative;
-  min-height: 540vh;
+  min-height: 520vh;
   background: linear-gradient(180deg, #c5e0f0 0%, #d8ecf6 58%, #edf6fb 100%);
 }
 [data-theme="dark"] .l3d-scroll-track {
@@ -81,12 +81,16 @@ html, body {
   width: 100%;
   height: 100%;
   cursor: grab;
+  touch-action: pan-y;
+  isolation: isolate;
 }
 .l3d-fullscreen-canvas:active { cursor: grabbing; }
 .l3d-fullscreen-canvas canvas {
   display: block;
   width: 100% !important;
   height: 100% !important;
+  position: relative;
+  z-index: 1;
 }
 
 /* Tilt-Shift Miniature Depth-of-Field Edge Blur */
@@ -204,7 +208,7 @@ html, body {
 }
 
 @media (max-width: 768px) {
-  .l3d-scroll-track { min-height: 380vh; }
+  .l3d-scroll-track { min-height: 390vh; }
   .l3d-hud-left { max-width: calc(100% - 28px); left: 14px; top: 12px; padding: 12px 14px; }
   .l3d-hud-bottom { bottom: 10px; padding: 6px 10px; }
 }
@@ -325,6 +329,39 @@ html, body {
   transform-style: preserve-3d;
   transition: transform 0.22s ease, opacity 0.7s ease;
 }
+.l3d-model-loader {
+  position: absolute;
+  right: 18%;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 12;
+  background: rgba(255, 252, 246, 0.92);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  border-radius: 16px;
+  padding: 14px 20px;
+  box-shadow: 0 14px 34px rgba(15, 27, 22, 0.16);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--primary);
+  transition: opacity 0.45s ease, visibility 0.45s ease;
+}
+[data-theme="dark"] .l3d-model-loader {
+  background: rgba(18, 32, 26, 0.9);
+  border-color: rgba(124, 196, 160, 0.25);
+  color: #9DE0BC;
+}
+.l3d-model-loader.is-ready {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+@media (max-width: 991px) {
+  .l3d-model-loader { right: 50%; transform: translate(50%, -50%); }
+}
 </style>
 
 <div class="l3d-progress-bar" id="l3dProgress"></div>
@@ -334,6 +371,13 @@ html, body {
   <div class="l3d-sticky-stage" id="l3dStickyStage">
     <div class="l3d-fullscreen-canvas" id="l3dCanvasBox">
       <div class="l3d-tilt-shift"></div>
+      <div class="l3d-model-loader" id="l3dModelLoader">
+        <i class="fas fa-cube fa-spin" style="color:var(--coral);font-size:1.15rem;"></i>
+        <div>
+          <div>Loading 3D Floating Island...</div>
+          <div id="l3dLoadPct" style="font-size:0.74rem;color:var(--text-muted);font-weight:600;">Initializing scene</div>
+        </div>
+      </div>
 
       <!-- Left Narrative Card -->
       <div class="l3d-hud-left l3d-parallax-wrap" data-hud-parallax="0.8">
@@ -346,7 +390,7 @@ html, body {
         </div>
         <h1 id="storyTitle">Welcome to Your Floating <span style="color:var(--coral);">Kerala Home</span></h1>
         <p id="storyDesc">
-          Scroll down or press Auto-Walk — watch the character walk forward along the stone path past the waterfall, climb the porch steps, and open your Kerala home.
+          Move your mouse to look around, then scroll to follow the path. The camera glides from the floating island through the open doorway and into your Kerala home.
         </p>
 
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
@@ -369,7 +413,7 @@ html, body {
         <button type="button" class="l3d-step-dot" data-p="0.28">2. Stone Steps</button>
         <button type="button" class="l3d-step-dot" data-p="0.52">3. Enter Home</button>
         <button type="button" class="l3d-step-dot" data-p="0.88">4. Inside Living Room</button>
-        <span style="font-size:0.75rem;color:var(--text-muted);padding-left:6px;"><i class="fas fa-hand-pointer"></i> Drag to orbit</span>
+        <span style="font-size:0.75rem;color:var(--text-muted);padding-left:6px;"><i class="fas fa-mouse"></i> Move to orbit · Scroll to enter</span>
       </div>
     </div>
   </div>
@@ -491,7 +535,7 @@ html, body {
           Slide built-up area and pick a Kerala district to compare estimated monthly rent vs. outright building sale value before opening the full AI 25k ML predictor.
         </p>
         <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
-          <select id="estDistrict" class="form-control" style="max-width:210px;background:#fff;color:#1D3B2F;">
+          <select id="estDistrict" class="form-control" style="max-width:210px;">
             <?php foreach (KERALA_DISTRICTS as $d): ?>
               <option value="<?= e($d) ?>" <?= $d === 'Ernakulam' ? 'selected' : '' ?>><?= e($d) ?></option>
             <?php endforeach; ?>
@@ -521,8 +565,18 @@ html, body {
   </div>
 </section>
 
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
 <script type="module">
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/+esm';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const box = document.getElementById('l3dCanvasBox');
 const track = document.getElementById('l3dTrack');
@@ -534,23 +588,36 @@ const storyPct = document.getElementById('storyPct');
 const playWalkBtn = document.getElementById('playWalkBtn');
 const stepDots = Array.from(document.querySelectorAll('.l3d-step-dot'));
 const islandPriceTag = document.getElementById('islandPriceTag');
+const modelLoaderEl = document.getElementById('l3dModelLoader');
+const loadPctEl = document.getElementById('l3dLoadPct');
 
 const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark';
 
-// --- THREE.JS CLAY-DIORAMA FLOATING KERALA ISLAND (RIGHT-SIDE FRAMED) ---
+// --- THREE.JS HYPER-REALISTIC MODEL.GLB FLOATING KERALA DIORAMA ---
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(isDark() ? 0x112530 : 0xd3eaf7, 0.0055);
+scene.fog = new THREE.FogExp2(isDark() ? 0x112530 : 0xd9edf5, 0.0036);
 
-const camera = new THREE.PerspectiveCamera(38, box.clientWidth / box.clientHeight, 0.1, 180);
-camera.position.set(-6.2, 8.2, 26.5);
+const camera = new THREE.PerspectiveCamera(38, box.clientWidth / box.clientHeight, 0.1, 220);
+camera.position.set(-8.5, 10.5, 34.5);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const renderer = new THREE.WebGLRenderer({
+  antialias: true,
+  alpha: true,
+  powerPreference: 'high-performance'
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 1.06;
+renderer.domElement.setAttribute('aria-label', 'Interactive 3D Kerala home diorama. Move your pointer to look around and scroll to walk inside.');
 box.prepend(renderer.domElement);
+
+// Physically-Based Global Illumination Environment (RoomEnvironment IBL)
+const pmremGenerator = new THREE.PMREMGenerator(renderer);
+scene.environment = pmremGenerator.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+scene.environmentIntensity = 0.68;
 
 let lastOffsetFrac = -99;
 let lastFovDeg = 38;
@@ -579,17 +646,17 @@ function handleResize() {
 }
 handleResize();
 
-// Soft Pixar-Style Daylight & Rim Fill
-const hemiLight = new THREE.HemisphereLight(0xeef8ff, 0x8a6445, 1.15);
+// Realistic Daylight Sun, Sky Bounce & Warm Architectural Fill
+const hemiLight = new THREE.HemisphereLight(0xf2f8ff, 0x765d43, 0.95);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight(0xfff1d6, 2.2);
-sunLight.position.set(12, 18, 14);
+const sunLight = new THREE.DirectionalLight(0xfff0d4, 2.45);
+sunLight.position.set(14, 22, 16);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(2048, 2048);
 sunLight.shadow.camera.near = 2;
-sunLight.shadow.camera.far = 55;
-const sd = 12;
+sunLight.shadow.camera.far = 75;
+const sd = 14;
 sunLight.shadow.camera.left = -sd;
 sunLight.shadow.camera.right = sd;
 sunLight.shadow.camera.top = sd;
@@ -597,11 +664,15 @@ sunLight.shadow.camera.bottom = -sd;
 sunLight.shadow.bias = -0.0004;
 scene.add(sunLight);
 
-const fillLight = new THREE.DirectionalLight(0xbbe6ff, 0.72);
-fillLight.position.set(-14, 7, 8);
+const fillLight = new THREE.DirectionalLight(0xc7e6ff, 0.55);
+fillLight.position.set(-16, 9, 10);
 scene.add(fillLight);
 
-// Procedural Claymation Canvas Textures (Roof Tiles, Meadow Grass, Earth Cliff, Teak Wood, Stones)
+const skyRim = new THREE.DirectionalLight(0xd9f0ff, 0.42);
+skyRim.position.set(-8, 12, -16);
+scene.add(skyRim);
+
+// Procedural PBR Textures (Floor Planks, Lime Plaster, Meadow Grass, Cliff Stone)
 function makeCanvasTex(size, drawFn, repeatX = 1, repeatY = 1) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
@@ -613,735 +684,528 @@ function makeCanvasTex(size, drawFn, repeatX = 1, repeatY = 1) {
   return tex;
 }
 
-const tileMapTex = makeCanvasTex(256, (ctx, s) => {
-  ctx.fillStyle = '#c45434';
-  ctx.fillRect(0, 0, s, s);
-  const cols = 12, rows = 10, cw = s / cols, rh = s / rows;
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const x = c * cw + (r % 2 ? 0 : 0);
-      const y = r * rh;
-      const g = ctx.createLinearGradient(x, y, x + cw, y + rh);
-      g.addColorStop(0, '#df744f');
-      g.addColorStop(0.55, '#c45232');
-      g.addColorStop(1, '#8f331b');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.roundRect(x + 1, y + 1, cw - 2, rh - 1.5, [2, 2, 7, 7]);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(72, 20, 10, 0.35)';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-    }
-  }
-}, 2.4, 2.0);
-
 const grassTex = makeCanvasTex(256, (ctx, s) => {
-  ctx.fillStyle = '#73a53e';
+  ctx.fillStyle = '#6c953c';
   ctx.fillRect(0, 0, s, s);
-  const shades = ['#629231', '#82b649', '#8dc354', '#58852b'];
-  for (let i = 0; i < 1600; i++) {
-    ctx.fillStyle = shades[i % shades.length];
-    ctx.fillRect((i * 73) % s, (i * 137) % s, 3, 5);
-  }
-}, 3, 3);
-
-const rockTex = makeCanvasTex(256, (ctx, s) => {
-  ctx.fillStyle = '#744c33';
-  ctx.fillRect(0, 0, s, s);
-  const tones = ['#5a3924', '#865b40', '#6a442c', '#986c4d'];
-  for (let i = 0; i < 420; i++) {
-    ctx.fillStyle = tones[i % tones.length];
-    ctx.beginPath();
-    ctx.arc((i * 61) % s, (i * 97) % s, 5 + (i % 10), 0, Math.PI * 2);
-    ctx.fill();
+  for (let i = 0; i < 1400; i++) {
+    ctx.fillStyle = i % 3 === 0 ? '#5c8332' : (i % 2 ? '#7ea749' : '#8ab453');
+    ctx.fillRect((i * 73) % s, (i * 137) % s, 2, 4);
   }
 }, 2, 2);
 
-const stoneTex = makeCanvasTex(128, (ctx, s) => {
-  ctx.fillStyle = '#c2b9ab';
+const rockTex = makeCanvasTex(256, (ctx, s) => {
+  ctx.fillStyle = '#6c4d38';
   ctx.fillRect(0, 0, s, s);
-  for (let i = 0; i < 220; i++) {
-    ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.14)' : 'rgba(70,60,50,0.12)';
-    ctx.fillRect((i * 41) % s, (i * 53) % s, 3, 3);
+  for (let i = 0; i < 300; i++) {
+    ctx.fillStyle = i % 2 ? 'rgba(35,24,18,0.16)' : 'rgba(205,168,125,0.12)';
+    ctx.fillRect((i * 61) % s, (i * 97) % s, 6 + (i % 8), 6 + (i % 6));
+  }
+}, 2, 2);
+
+const stoneTex = makeCanvasTex(256, (ctx, s) => {
+  ctx.fillStyle = '#b9b1a2'; ctx.fillRect(0, 0, s, s);
+  for (let i = 0; i < 900; i++) {
+    ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.16)' : 'rgba(65,55,45,0.12)';
+    ctx.fillRect((i * 41) % s, (i * 53) % s, 2, 2);
   }
 }, 1, 1);
 
-// Tactile Clay Materials
-const clayMat = (color, roughness = 0.82) => new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.02 });
-const grassMat = new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.9, metalness: 0.01 });
-const soilMat = clayMat(0x8c603d, 0.92);
-const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.85, metalness: 0.02 });
-const rockDarkMat = new THREE.MeshStandardMaterial({ map: rockTex, bumpMap: rockTex, bumpScale: 0.08, roughness: 0.92 });
-const wallCreamMat = clayMat(0xf5ead5, 0.8);
-const terracottaMat = new THREE.MeshStandardMaterial({ map: tileMapTex, bumpMap: tileMapTex, bumpScale: 0.055, roughness: 0.68, metalness: 0.03 });
-const terracottaSolidMat = clayMat(0xc55434, 0.72);
-const teakWoodMat = clayMat(0x6e4123, 0.72);
-const rootMat = clayMat(0x523421, 0.9);
-const palmTrunkMat = clayMat(0x7c583c, 0.88);
-const palmLeafMat = clayMat(0x4b9441, 0.74);
-const shrubMat = clayMat(0x4d923d, 0.86);
-const potMat = clayMat(0xb95333, 0.75);
-const waterMat = new THREE.MeshPhysicalMaterial({
-  color: 0x7dd3fc, roughness: 0.14, metalness: 0.05, transparent: true, opacity: 0.86
-});
-const winGlowMat = new THREE.MeshStandardMaterial({
-  color: 0xffe6a3, emissive: 0xffa838, emissiveIntensity: 0.75, roughness: 0.35
-});
+const plasterTex = makeCanvasTex(512, (ctx, s) => {
+  ctx.fillStyle = '#efe5d3'; ctx.fillRect(0, 0, s, s);
+  for (let i = 0; i < 4200; i++) {
+    const a = 0.02 + (i % 6) * 0.006;
+    ctx.fillStyle = i % 2 ? `rgba(255,255,255,${a})` : `rgba(116,91,62,${a})`;
+    ctx.fillRect((i * 79) % s, (i * 131) % s, 2, 2);
+  }
+}, 2, 2);
 
-// Master Floating Island Group (gently hovers in the sky on right side)
+const woodTex = makeCanvasTex(512, (ctx, s) => {
+  const g = ctx.createLinearGradient(0, 0, 0, s);
+  g.addColorStop(0, '#784e2e'); g.addColorStop(0.5, '#5b3920'); g.addColorStop(1, '#855836');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, s, s);
+  for (let i = 0; i < 160; i++) {
+    const y = (i * 37) % s;
+    ctx.strokeStyle = i % 3 ? 'rgba(32,16,8,0.18)' : 'rgba(231,184,128,0.13)';
+    ctx.lineWidth = 0.8 + (i % 3) * 0.4;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.bezierCurveTo(s * 0.3, y - 5, s * 0.7, y + 5, s, y - 2); ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(28, 14, 6, 0.32)';
+  ctx.lineWidth = 2;
+  for (let r = 1; r < 6; r++) {
+    ctx.beginPath(); ctx.moveTo(0, (r * s) / 6); ctx.lineTo(s, (r * s) / 6); ctx.stroke();
+  }
+}, 3, 2);
+
+const clayMat = (color, roughness = 0.82) => new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.02 });
+const grassMat = new THREE.MeshStandardMaterial({ map: grassTex, bumpMap: grassTex, bumpScale: 0.04, roughness: 0.96, metalness: 0 });
+const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, bumpMap: stoneTex, bumpScale: 0.03, roughness: 0.9, metalness: 0.02 });
+const farRockMat = new THREE.MeshStandardMaterial({ map: rockTex, bumpMap: rockTex, bumpScale: 0.1, roughness: 0.96, metalness: 0 });
+const wallCreamMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: plasterTex, bumpMap: plasterTex, bumpScale: 0.015, roughness: 0.88, metalness: 0 });
+const teakWoodMat = new THREE.MeshStandardMaterial({ map: woodTex, bumpMap: woodTex, bumpScale: 0.025, roughness: 0.62, metalness: 0.04 });
+const woodFloorMat = new THREE.MeshStandardMaterial({ map: woodTex, bumpMap: woodTex, bumpScale: 0.02, roughness: 0.44, metalness: 0.05 });
+const potMat = clayMat(0xa84e35, 0.82);
+const shrubMat = clayMat(0x3f7835, 0.92);
+const winGlowMat = new THREE.MeshStandardMaterial({ color: 0xffe6a3, emissive: 0xffa838, emissiveIntensity: 0.55, roughness: 0.45 });
+
+// Master Floating Island Group (houses model.glb + animated character + interior)
 const islandGroup = new THREE.Group();
 scene.add(islandGroup);
+const M_SCALE = 10.0;
 
-// 1. Lush Grass Meadow Top + Irregular Sculpted Cliff Underside + Hanging Roots
-const grassTop = new THREE.Mesh(new THREE.CylinderGeometry(6.45, 6.25, 0.65, 36), grassMat);
-grassTop.position.y = -0.3;
-grassTop.receiveShadow = true;
-islandGroup.add(grassTop);
+// 1. Load the user's high-resolution model.glb floating island & open its doorway + interior
+const gltfLoader = new GLTFLoader();
+const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-// Overhanging grass tufts around the edge for organic clay silhouette
-for (let i = 0; i < 24; i++) {
-  const a = (i / 24) * Math.PI * 2;
-  const r = 6.05 + (i % 3) * 0.22;
-  const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.58 + (i % 2) * 0.2, 10, 8), grassMat);
-  tuft.scale.set(1.25, 0.55, 1.15);
-  tuft.position.set(Math.cos(a) * r, -0.22, Math.sin(a) * r);
-  tuft.receiveShadow = true;
-  islandGroup.add(tuft);
-}
+gltfLoader.load(
+  `${window.APP_BASE_URL}/model.glb`,
+  (gltf) => {
+    const root = gltf.scene;
+    root.traverse((obj) => {
+      if (!obj.isMesh || !obj.geometry) return;
+      const geom = obj.geometry;
+      const posAttr = geom.attributes.position;
+      const idxAttr = geom.index;
 
-const rockCore = new THREE.Mesh(new THREE.ConeGeometry(5.6, 4.9, 12), rockDarkMat);
-rockCore.rotation.x = Math.PI;
-rockCore.position.y = -3.0;
-rockCore.castShadow = true;
-islandGroup.add(rockCore);
+      // Single fast index pass: remove static baked statue, carve open the doorway & hollow stray room artifacts
+      if (idxAttr && posAttr) {
+        const idxArr = idxAttr.array;
+        const posArr = posAttr.array;
+        const kept = new Uint32Array(idxArr.length);
+        let writePos = 0;
 
-// Chunky Layered Clay Cliff Boulders forming jagged underside
-const cliffCrags = [
-  [-4.4, -1.35, 2.2, 1.35], [-2.8, -2.0, 3.8, 1.55], [0.4, -2.2, 4.3, 1.6],
-  [3.4, -1.8, 3.1, 1.5], [4.9, -1.25, 0.7, 1.35], [4.1, -1.65, -2.4, 1.4],
-  [1.2, -2.1, -4.1, 1.55], [-2.5, -1.9, -3.7, 1.5], [-4.9, -1.2, -0.7, 1.3],
-  [-1.9, -3.5, 1.6, 1.5], [1.8, -3.4, 1.5, 1.55], [0.0, -4.6, -0.4, 1.45],
-  [-2.6, -2.9, -1.2, 1.35], [2.9, -2.8, -1.3, 1.3], [0.2, -5.5, 0.2, 1.0]
-];
-cliffCrags.forEach(([bx, by, bz, bs], idx) => {
-  const b = new THREE.Mesh(new THREE.DodecahedronGeometry(bs, 1), rockDarkMat);
-  b.position.set(bx, by, bz);
-  b.scale.set(1.05, 1.25 + (idx % 3) * 0.14, 0.98);
-  b.rotation.set(idx * 0.4, idx * 0.9, idx * 0.3);
-  islandGroup.add(b);
-});
+        for (let i = 0; i < idxArr.length; i += 3) {
+          const ia = idxArr[i], ib = idxArr[i + 1], ic = idxArr[i + 2];
+          const cx = (posArr[ia * 3] + posArr[ib * 3] + posArr[ic * 3]) / 3;
+          const cy = (posArr[ia * 3 + 1] + posArr[ib * 3 + 1] + posArr[ic * 3 + 1]) / 3;
+          const cz = (posArr[ia * 3 + 2] + posArr[ib * 3 + 2] + posArr[ic * 3 + 2]) / 3;
 
-// Hanging Gnarled Clay Roots Beneath Cliff Underside (matching reference image)
-function createHangingRoot(x, y, z, len, bend) {
-  const rg = new THREE.Group();
-  rg.position.set(x, y, z);
-  const seg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.032, len, 6), rootMat);
-  seg1.position.y = -len * 0.5;
-  seg1.rotation.z = bend;
-  rg.add(seg1);
-  const twig = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.01, len * 0.65, 5), rootMat);
-  twig.position.set(bend * 0.35, -len * 0.78, 0.04);
-  twig.rotation.z = -bend * 1.4;
-  rg.add(twig);
-  islandGroup.add(rg);
-}
-[
-  [-4.6, -1.7, 1.6, 1.5, 0.18], [-3.8, -2.4, 2.8, 1.7, -0.14], [-1.3, -3.7, 2.6, 1.4, 0.2],
-  [2.5, -2.8, 2.9, 1.6, -0.18], [4.3, -2.0, 1.4, 1.8, 0.15], [3.5, -2.4, -1.8, 1.5, -0.12],
-  [0.2, -5.2, 0.4, 1.4, 0.1], [-2.8, -2.8, -2.4, 1.6, 0.16], [5.1, -1.6, -0.5, 1.35, -0.2]
-].forEach(args => createHangingRoot(...args));
+          const inBakedBoy = (cx >= -0.345 && cx <= -0.152 && cy >= 0.025 && cy <= 0.355 && cz >= 0.415 && cz <= 0.635);
+          const inDoorway = (cx >= -0.015 && cx <= 0.138 && cy >= 0.062 && cy <= 0.228 && cz >= -0.045 && cz <= 0.055);
+          const inInteriorVoid = (cx >= -0.25 && cx <= 0.37 && cy >= 0.072 && cy <= 0.255 && cz >= -0.43 && cz <= -0.025);
 
-// 2. Two-Story Kerala House Positioned at 3/4 Angle (matching reference layout)
-const houseYaw = -0.46;
-const housePos = new THREE.Vector3(0.55, 0.0, -0.65);
-const houseGroup = new THREE.Group();
-houseGroup.position.copy(housePos);
-houseGroup.rotation.y = houseYaw;
-islandGroup.add(houseGroup);
+          if (!inBakedBoy && !inDoorway && !inInteriorVoid) {
+            kept[writePos++] = ia;
+            kept[writePos++] = ib;
+            kept[writePos++] = ic;
+          }
+        }
+        geom.setIndex(new THREE.BufferAttribute(kept.subarray(0, writePos), 1));
+      }
 
-const houseToIsland = (x, y, z) =>
-  new THREE.Vector3(x, y, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), houseYaw).add(housePos);
+      if (obj.material) {
+        obj.material.roughness = 0.84;
+        obj.material.metalness = 0.02;
+        if (obj.material.map) {
+          obj.material.map.anisotropy = maxAniso;
+          obj.material.map.needsUpdate = true;
+        }
+      }
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+    });
 
-// Stone Plinth & 3 Front Grey Stone Porch Steps
-const plinth = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.48, 4.35), stoneMat);
-plinth.position.set(0, 0.24, 0.25);
-plinth.castShadow = true;
-plinth.receiveShadow = true;
-houseGroup.add(plinth);
-
-for (let s = 0; s < 3; s++) {
-  const step = new THREE.Mesh(new THREE.BoxGeometry(1.38 + (2 - s) * 0.06, 0.15, 0.34), stoneMat);
-  step.position.set(0, 0.08 + s * 0.15, 2.65 - s * 0.26);
-  step.castShadow = true;
-  step.receiveShadow = true;
-  houseGroup.add(step);
-}
-
-// Ground Floor Hollow Walls + Full Furnished Kerala Living Interior
-const interiorWallMat = clayMat(0xfdf5e6, 0.82);
-const woodFloorMat = clayMat(0x8b5630, 0.58);
-const wallHeight = 1.82;
-const wallY = 0.48 + wallHeight / 2;
-
-// Warm Polished Teak Floor & Ceiling
-const roomFloor = new THREE.Mesh(new THREE.BoxGeometry(4.42, 0.04, 2.94), woodFloorMat);
-roomFloor.position.set(0, 0.495, -0.22);
-roomFloor.receiveShadow = true;
-houseGroup.add(roomFloor);
-
-const roomCeiling = new THREE.Mesh(new THREE.BoxGeometry(4.48, 0.1, 2.98), interiorWallMat);
-roomCeiling.position.set(0, 2.34, -0.22);
-houseGroup.add(roomCeiling);
-
-// Back Wall (with sunlit rear window panels) & Left/Right Hollow Walls
-const backWallL = new THREE.Mesh(new THREE.BoxGeometry(1.75, wallHeight, 0.14), wallCreamMat);
-backWallL.position.set(-1.38, wallY, -1.68);
-backWallL.castShadow = true;
-backWallL.receiveShadow = true;
-const backWallR = new THREE.Mesh(new THREE.BoxGeometry(1.75, wallHeight, 0.14), wallCreamMat);
-backWallR.position.set(1.38, wallY, -1.68);
-backWallR.castShadow = true;
-backWallR.receiveShadow = true;
-const backWallMidLow = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.65, 0.14), wallCreamMat);
-backWallMidLow.position.set(0, 0.8, -1.68);
-const backWallMidTop = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.45, 0.14), wallCreamMat);
-backWallMidTop.position.set(0, 2.08, -1.68);
-const backSunWindow = new THREE.Mesh(
-  new THREE.PlaneGeometry(1.05, 0.78),
-  new THREE.MeshBasicMaterial({ color: 0xfff5d6, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
-);
-backSunWindow.position.set(0, 1.48, -1.68);
-houseGroup.add(backWallL, backWallR, backWallMidLow, backWallMidTop, backSunWindow);
-
-const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.14, wallHeight, 3.04), wallCreamMat);
-leftWall.position.set(-2.22, wallY, -0.22);
-leftWall.castShadow = true;
-leftWall.receiveShadow = true;
-houseGroup.add(leftWall);
-
-const rightWallF = new THREE.Mesh(new THREE.BoxGeometry(0.14, wallHeight, 1.15), wallCreamMat);
-rightWallF.position.set(2.22, wallY, 0.72);
-rightWallF.castShadow = true;
-const rightWallB = new THREE.Mesh(new THREE.BoxGeometry(0.14, wallHeight, 1.15), wallCreamMat);
-rightWallB.position.set(2.22, wallY, -1.16);
-rightWallB.castShadow = true;
-const rightWallLow = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.52, 0.9), wallCreamMat);
-rightWallLow.position.set(2.22, 0.74, -0.22);
-const rightWallTop = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.42, 0.9), wallCreamMat);
-rightWallTop.position.set(2.22, 2.09, -0.22);
-houseGroup.add(rightWallF, rightWallB, rightWallLow, rightWallTop);
-
-// Front Wall Split Left & Right Leaving Open Pass-Through Doorway (x: -0.44..+0.44)
-const frontWallL = new THREE.Mesh(new THREE.BoxGeometry(1.86, wallHeight, 0.14), wallCreamMat);
-frontWallL.position.set(-1.36, wallY, 1.24);
-frontWallL.castShadow = true;
-frontWallL.receiveShadow = true;
-const frontWallR = new THREE.Mesh(new THREE.BoxGeometry(1.86, wallHeight, 0.14), wallCreamMat);
-frontWallR.position.set(1.36, wallY, 1.24);
-frontWallR.castShadow = true;
-frontWallR.receiveShadow = true;
-const frontHeader = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.48, 0.14), wallCreamMat);
-frontHeader.position.set(0, 2.06, 1.24);
-houseGroup.add(frontWallL, frontWallR, frontHeader);
-
-// Detailed Furnished 3D Kerala Living Room Interior (revealed smoothly on entry!)
-const interiorGroup = new THREE.Group();
-houseGroup.add(interiorGroup);
-
-const interiorLight = new THREE.PointLight(0xffcf88, 2.6, 8.5);
-interiorLight.position.set(0, 1.95, -0.35);
-interiorGroup.add(interiorLight);
-
-// Handwoven Kerala Rug
-const rugOuter = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.018, 1.35), clayMat(0xc55434, 0.92));
-rugOuter.position.set(-0.08, 0.52, -0.35);
-const rugInner = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.02, 1.05), clayMat(0xf4ead2, 0.94));
-rugInner.position.set(-0.08, 0.523, -0.35);
-interiorGroup.add(rugOuter, rugInner);
-
-// Cozy Teak Sofa + Cream Cushions + Coral Throw Pillows
-const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.24, 0.62), teakWoodMat);
-sofaBase.position.set(-0.95, 0.64, -1.25);
-const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.48, 0.14), clayMat(0xebe0ca, 0.85));
-sofaBack.position.set(-0.95, 0.92, -1.48);
-const sofaSeat = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.14, 0.52), clayMat(0xfaf3e3, 0.88));
-sofaSeat.position.set(-0.95, 0.78, -1.23);
-const pillowL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.12), clayMat(0xf06a4e, 0.8));
-pillowL.position.set(-1.38, 0.92, -1.33);
-pillowL.rotation.z = 0.18;
-const pillowR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.12), clayMat(0x217a4b, 0.8));
-pillowR.position.set(-0.52, 0.92, -1.33);
-pillowR.rotation.z = -0.18;
-interiorGroup.add(sofaBase, sofaBack, sofaSeat, pillowL, pillowR);
-
-// Low Clay & Teak Coffee Table + Tea Set
-const cTableTop = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.06, 0.52), teakWoodMat);
-cTableTop.position.set(-0.35, 0.78, -0.45);
-const cTableBase = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.24, 0.36), teakWoodMat);
-cTableBase.position.set(-0.35, 0.64, -0.45);
-const teapot = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), clayMat(0xc55434, 0.4));
-teapot.position.set(-0.44, 0.86, -0.44);
-const teacup = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.03, 0.06, 8), clayMat(0xffffff, 0.3));
-teacup.position.set(-0.22, 0.84, -0.48);
-interiorGroup.add(cTableTop, cTableBase, teapot, teacup);
-
-// Wooden Staircase Ascending to 2nd Floor along Right-Back Wall
-for (let st = 0; st < 6; st++) {
-  const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.14, 0.26), teakWoodMat);
-  stepMesh.position.set(1.62, 0.58 + st * 0.22, 0.18 - st * 0.26);
-  interiorGroup.add(stepMesh);
-}
-
-// Media Console + Framed Wall Art + Hanging Golden Brass Pendant Chandelier
-const consoleCab = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.42, 0.36), teakWoodMat);
-consoleCab.position.set(0.75, 0.72, -1.42);
-const wallArtFrame = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.52, 0.05), teakWoodMat);
-wallArtFrame.position.set(-0.95, 1.52, -1.59);
-const wallArtCanvas = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.38), clayMat(0xf59e0b, 0.65));
-wallArtCanvas.position.set(-0.95, 1.52, -1.56);
-const lampCord = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.45, 6), teakWoodMat);
-lampCord.position.set(-0.1, 2.08, -0.42);
-const lampShade = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.2, 12), winGlowMat);
-lampShade.position.set(-0.1, 1.85, -0.42);
-interiorGroup.add(consoleCab, wallArtFrame, wallArtCanvas, lampCord, lampShade);
-
-// Indoor Potted Plants in Living Room Corners
-for (const [px, pz] of [[-1.85, 0.78], [1.72, 0.85], [-1.85, -1.25]]) {
-  const iPot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.11, 0.26, 8), potMat);
-  iPot.position.set(px, 0.64, pz);
-  const iLeaf = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), shrubMat);
-  iLeaf.position.set(px, 0.88, pz);
-  interiorGroup.add(iPot, iLeaf);
-}
-
-// Ground Wooden Veranda Pillars + Balustrade Railings Left & Right of Steps
-for (const px of [-2.35, -0.82, 0.82, 2.35]) {
-  const p = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.56, 0.14), teakWoodMat);
-  p.position.set(px, 1.26, 2.22);
-  p.castShadow = true;
-  houseGroup.add(p);
-}
-const sidePillarL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.56, 0.14), teakWoodMat);
-sidePillarL.position.set(-2.35, 1.26, 1.25);
-houseGroup.add(sidePillarL);
-
-function addRailing(x1, z1, x2, z2, yBase = 0.48) {
-  const dx = x2 - x1, dz = z2 - z1;
-  const len = Math.hypot(dx, dz);
-  const rg = new THREE.Group();
-  rg.position.set((x1 + x2) / 2, yBase, (z1 + z2) / 2);
-  rg.rotation.y = -Math.atan2(dz, dx);
-  const topRail = new THREE.Mesh(new THREE.BoxGeometry(len, 0.08, 0.09), teakWoodMat);
-  topRail.position.y = 0.56;
-  const botRail = new THREE.Mesh(new THREE.BoxGeometry(len, 0.06, 0.08), teakWoodMat);
-  botRail.position.y = 0.1;
-  rg.add(topRail, botRail);
-  const count = Math.max(3, Math.floor(len / 0.2));
-  for (let i = 1; i < count; i++) {
-    const sp = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.44, 0.05), teakWoodMat);
-    sp.position.set(-len / 2 + (i / count) * len, 0.33, 0);
-    rg.add(sp);
+    root.scale.setScalar(M_SCALE);
+    islandGroup.add(root);
+    if (modelLoaderEl) modelLoaderEl.classList.add('is-ready');
+  },
+  (xhr) => {
+    if (!loadPctEl) return;
+    if (xhr.total > 0) {
+      const pct = Math.min(99, Math.round((xhr.loaded / xhr.total) * 100));
+      loadPctEl.textContent = `${pct}% (${(xhr.loaded / 1048576).toFixed(1)} MB)`;
+    } else if (xhr.loaded > 0) {
+      loadPctEl.textContent = `${(xhr.loaded / 1048576).toFixed(1)} MB loaded`;
+    }
+  },
+  (err) => {
+    console.warn('Could not load model.glb:', err);
+    if (loadPctEl) loadPctEl.textContent = '3D model load failed';
   }
-  houseGroup.add(rg);
-}
-addRailing(-2.35, 2.22, -0.82, 2.22);
-addRailing(0.82, 2.22, 2.35, 2.22);
-addRailing(-2.35, 1.25, -2.35, 2.22);
+);
 
-// Cozy Veranda Chair on Left Porch
-const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.34, 0.45), clayMat(0x82502f, 0.78));
-chairSeat.position.set(-1.55, 0.65, 1.65);
-const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.45, 0.1), clayMat(0x82502f, 0.78));
-chairBack.position.set(-1.55, 0.92, 1.46);
-houseGroup.add(chairSeat, chairBack);
+// Ground stepping pad cleanly blending the removed static statue footprint under the live character
+const startStonePad = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.05, 0.06, 18), grassMat);
+startStonePad.position.set(-2.45, 0.08, 5.10);
+startStonePad.receiveShadow = true;
+islandGroup.add(startStonePad);
 
-const verandaLight = new THREE.PointLight(0xffbe6b, 1.5, 6);
-verandaLight.position.set(0, 1.8, 1.9);
-houseGroup.add(verandaLight);
+const startPaver = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.45, 0.05, 9), stoneMat);
+startPaver.position.set(-2.45, 0.11, 5.10);
+startPaver.receiveShadow = true;
+islandGroup.add(startPaver);
 
-// Ground Front Windows + Side Wall Window with Terracotta Rain Awning
-function addFramedWindow(x, y, z, w = 0.85, h = 0.82, rotY = 0) {
-  const wg = new THREE.Group();
-  wg.position.set(x, y, z);
-  wg.rotation.y = rotY;
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.1), teakWoodMat);
-  const pane = new THREE.Mesh(new THREE.BoxGeometry(w * 0.78, h * 0.78, 0.12), winGlowMat);
-  const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.05, h * 0.8, 0.14), teakWoodMat);
-  wg.add(frame, pane, mullion);
-  houseGroup.add(wg);
-}
-addFramedWindow(-1.42, 1.38, 1.26, 0.86, 0.8);
-addFramedWindow(1.42, 1.38, 1.26, 0.86, 0.8);
-addFramedWindow(2.26, 1.36, -0.25, 0.85, 0.8, Math.PI / 2);
-
-// Side Wall Terracotta Window Awning Hood (signature detail on right wall!)
-const sideAwning = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.14, 1.25), terracottaMat);
-sideAwning.position.set(2.48, 1.88, -0.25);
-sideAwning.rotation.z = -0.48;
-sideAwning.castShadow = true;
-houseGroup.add(sideAwning);
-
-// Open Pass-Through Wooden Doorframe (Left Jamb, Right Jamb, Header)
-const jambL = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.34, 0.18), teakWoodMat);
-jambL.position.set(-0.44, 1.16, 1.24);
-const jambR = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.34, 0.18), teakWoodMat);
-jambR.position.set(0.44, 1.16, 1.24);
-const doorHeader = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.09, 0.18), teakWoodMat);
-doorHeader.position.set(0, 1.83, 1.24);
-houseGroup.add(jambL, jambR, doorHeader);
+// 2. Real Hinged Wooden Teak Front Door mounted inside the carved doorway of model.glb (X=-0.15..+1.35, Z=+0.16)
+const doorJambL = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.66, 0.22), teakWoodMat);
+doorJambL.position.set(-0.15, 1.45, 0.16);
+const doorJambR = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.66, 0.22), teakWoodMat);
+doorJambR.position.set(1.35, 1.45, 0.16);
+const doorHeaderBeam = new THREE.Mesh(new THREE.BoxGeometry(1.60, 0.10, 0.22), teakWoodMat);
+doorHeaderBeam.position.set(0.60, 2.28, 0.16);
+islandGroup.add(doorJambL, doorJambR, doorHeaderBeam);
 
 const doorPivot = new THREE.Group();
-doorPivot.position.set(-0.40, 0.51, 1.22);
-const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(0.79, 1.28, 0.07), clayMat(0x7c4121, 0.65));
-doorLeaf.position.set(0.395, 0.64, 0);
+doorPivot.position.set(-0.10, 0.62, 0.16);
+const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(1.42, 1.63, 0.075), teakWoodMat);
+doorLeaf.position.set(0.71, 0.815, 0);
 doorLeaf.castShadow = true;
-const doorKnob = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 10), clayMat(0xfbbf24, 0.3));
-doorKnob.position.set(0.71, 0.62, 0.05);
-doorPivot.add(doorLeaf, doorKnob);
-houseGroup.add(doorPivot);
+const doorPanelInset = new THREE.Mesh(new THREE.BoxGeometry(1.06, 1.24, 0.095), clayMat(0x52311a, 0.65));
+doorPanelInset.position.set(0.71, 0.82, 0);
+const doorKnobF = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 12), clayMat(0xfbbf24, 0.25));
+doorKnobF.position.set(1.26, 0.80, 0.06);
+const doorKnobB = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 12), clayMat(0xfbbf24, 0.25));
+doorKnobB.position.set(1.26, 0.80, -0.06);
+doorPivot.add(doorLeaf, doorPanelInset, doorKnobF, doorKnobB);
+islandGroup.add(doorPivot);
 
-// First-Tier Forward-Sloping Corrugated Terracotta Porch Roof
-const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.15, 1.85), terracottaMat);
-porchRoof.position.set(0, 2.25, 1.72);
-porchRoof.rotation.x = 0.42;
-porchRoof.castShadow = true;
-houseGroup.add(porchRoof);
+const verandaLight = new THREE.PointLight(0xffbe6b, 1.4, 8);
+verandaLight.position.set(0.60, 2.05, 1.45);
+islandGroup.add(verandaLight);
 
-const sideSkirtRoof = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 3.3), terracottaMat);
-sideSkirtRoof.position.set(2.42, 2.15, -0.2);
-sideSkirtRoof.rotation.z = -0.44;
-houseGroup.add(sideSkirtRoof);
+// 3. Hyper-Realistic Furnished Kerala Living Room strictly inside model.glb house shell (X: -2.75..+3.80, Y: 0.62..2.58, Z: -4.40..-0.06)
+const interiorGroup = new THREE.Group();
+islandGroup.add(interiorGroup);
 
-// Upper Floor + Left Wooden Balcony Veranda + Right Planter Ledge with Trailing Vines
-const upperFloor = new THREE.Mesh(new THREE.BoxGeometry(3.95, 1.48, 2.75), wallCreamMat);
-upperFloor.position.set(0.25, 3.22, -0.25);
-upperFloor.castShadow = true;
-upperFloor.receiveShadow = true;
-houseGroup.add(upperFloor);
+const interiorLight = new THREE.PointLight(0xffcf88, 2.8, 12);
+interiorLight.position.set(0.55, 2.25, -2.0);
+interiorLight.castShadow = false;
+interiorGroup.add(interiorLight);
 
-// Upper Left Balcony Floor + Pillar + Railing
-const upBalcFloor = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.12, 1.15), teakWoodMat);
-upBalcFloor.position.set(-1.35, 2.55, 1.25);
-houseGroup.add(upBalcFloor);
-const upBalcPillar = new THREE.Mesh(new THREE.BoxGeometry(0.13, 1.38, 0.13), teakWoodMat);
-upBalcPillar.position.set(-2.32, 3.24, 1.72);
-houseGroup.add(upBalcPillar);
-addRailing(-2.32, 1.72, -0.35, 1.72, 2.58);
+const roomFillLight = new THREE.PointLight(0xfff1d6, 1.2, 10);
+roomFillLight.position.set(-1.5, 2.1, -3.2);
+interiorGroup.add(roomFillLight);
 
-// Upper Right Planter Box Ledge with Greenery & Trailing Vines
-const planterBox = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.34, 0.55), wallCreamMat);
-planterBox.position.set(1.22, 2.75, 1.32);
-houseGroup.add(planterBox);
-for (let v = 0; v < 8; v++) {
-  const vx = 0.35 + v * 0.25;
-  const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.18 + (v % 2) * 0.06, 8, 8), shrubMat);
-  leaf.position.set(vx, 3.02, 1.38);
-  houseGroup.add(leaf);
-  if (v % 2 === 0) {
-    const vine = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.42, 6), shrubMat);
-    vine.rotation.x = Math.PI;
-    vine.position.set(vx, 2.72, 1.6);
-    houseGroup.add(vine);
-  }
-  if (v % 3 === 0) {
-    const fl = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), clayMat(0xffffff, 0.6));
-    fl.position.set(vx + 0.06, 3.16, 1.44);
-    houseGroup.add(fl);
-  }
+// Polished Teak Floor & Exposed-Beam Plaster Ceiling
+const roomFloor = new THREE.Mesh(new THREE.BoxGeometry(6.55, 0.06, 4.34), woodFloorMat);
+roomFloor.position.set(0.525, 0.59, -2.23);
+roomFloor.receiveShadow = true;
+interiorGroup.add(roomFloor);
+
+const roomCeiling = new THREE.Mesh(new THREE.BoxGeometry(6.58, 0.12, 4.38), wallCreamMat);
+roomCeiling.position.set(0.525, 2.62, -2.23);
+interiorGroup.add(roomCeiling);
+for (let bz = -3.8; bz <= -0.5; bz += 0.82) {
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(6.48, 0.08, 0.10), teakWoodMat);
+  beam.position.set(0.525, 2.52, bz);
+  interiorGroup.add(beam);
 }
 
-addFramedWindow(-1.15, 3.3, 1.13, 0.68, 0.68);
-addFramedWindow(0.15, 3.3, 1.13, 0.68, 0.68);
-addFramedWindow(2.23, 3.3, -0.25, 0.68, 0.68, Math.PI / 2);
+// Interior Lime-Plaster Perimeter Walls (Front Wall split around Open Doorway X=-0.15..+1.35)
+const iBackWallL = new THREE.Mesh(new THREE.BoxGeometry(2.55, 2.0, 0.12), wallCreamMat);
+iBackWallL.position.set(-1.48, 1.60, -4.38);
+const iBackWallR = new THREE.Mesh(new THREE.BoxGeometry(2.55, 2.0, 0.12), wallCreamMat);
+iBackWallR.position.set(2.52, 1.60, -4.38);
+const iBackLow = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.72, 0.12), wallCreamMat);
+iBackLow.position.set(0.52, 0.96, -4.38);
+const iBackTop = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.40, 0.12), wallCreamMat);
+iBackTop.position.set(0.52, 2.40, -4.38);
+const backGardenWindow = new THREE.Mesh(
+  new THREE.PlaneGeometry(1.42, 0.92),
+  new THREE.MeshBasicMaterial({ color: 0xfff7dc, transparent: true, opacity: 0.76, side: THREE.DoubleSide })
+);
+backGardenWindow.position.set(0.52, 1.76, -4.37);
+interiorGroup.add(iBackWallL, iBackWallR, iBackLow, iBackTop, backGardenWindow);
 
-// Upper Pitched Terracotta Kerala Roof (Front Gable + Cross Ridge Matching Reference Image)
-const mainRoofSlopeF = new THREE.Mesh(new THREE.BoxGeometry(4.65, 0.16, 2.25), terracottaMat);
-mainRoofSlopeF.position.set(0.22, 4.38, 0.62);
-mainRoofSlopeF.rotation.x = 0.52;
-mainRoofSlopeF.castShadow = true;
-houseGroup.add(mainRoofSlopeF);
+const iLeftWall = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.0, 4.36), wallCreamMat);
+iLeftWall.position.set(-2.74, 1.60, -2.23);
+const iRightWall = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.0, 4.36), wallCreamMat);
+iRightWall.position.set(3.78, 1.60, -2.23);
+const rightSideGlowWin = new THREE.Mesh(
+  new THREE.PlaneGeometry(1.25, 0.85),
+  new THREE.MeshBasicMaterial({ color: 0xfff4d4, transparent: true, opacity: 0.72 })
+);
+rightSideGlowWin.rotation.y = -Math.PI / 2;
+rightSideGlowWin.position.set(3.71, 1.68, -2.15);
+interiorGroup.add(iLeftWall, iRightWall, rightSideGlowWin);
 
-const mainRoofSlopeB = new THREE.Mesh(new THREE.BoxGeometry(4.65, 0.16, 2.25), terracottaMat);
-mainRoofSlopeB.position.set(0.22, 4.38, -1.12);
-mainRoofSlopeB.rotation.x = -0.52;
-mainRoofSlopeB.castShadow = true;
-houseGroup.add(mainRoofSlopeB);
+// Interior Front Wall Split Around Doorway (X=-0.15..+1.35)
+const iFrontL = new THREE.Mesh(new THREE.BoxGeometry(2.62, 2.0, 0.12), wallCreamMat);
+iFrontL.position.set(-1.46, 1.60, -0.06);
+const iFrontR = new THREE.Mesh(new THREE.BoxGeometry(2.45, 2.0, 0.12), wallCreamMat);
+iFrontR.position.set(2.58, 1.60, -0.06);
+const iFrontHeader = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.34, 0.12), wallCreamMat);
+iFrontHeader.position.set(0.60, 2.43, -0.06);
+interiorGroup.add(iFrontL, iFrontR, iFrontHeader);
 
-const topRidgeCap = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 4.72, 8), terracottaSolidMat);
-topRidgeCap.rotation.z = Math.PI / 2;
-topRidgeCap.position.set(0.22, 4.94, -0.25);
-houseGroup.add(topRidgeCap);
+// Living Room Furniture: Woven Rug, Plush Sofa, Coffee Table, Lamp, Plants & Stairs
+const rugMat = clayMat(0xb94d32, 0.94);
+const rugCenterMat = clayMat(0xf3ead4, 0.95);
+const rugOuter = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.02, 2.05), rugMat);
+rugOuter.position.set(0.35, 0.63, -2.25);
+const rugInner = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.025, 1.65), rugCenterMat);
+rugInner.position.set(0.35, 0.633, -2.25);
+interiorGroup.add(rugOuter, rugInner);
 
-// Left Front Projecting Cross-Gable Roof & Wooden Gable Triangle
-const gableRoofL = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.15, 2.15), terracottaMat);
-gableRoofL.position.set(-1.9, 4.38, 0.72);
-gableRoofL.rotation.z = 0.56;
-gableRoofL.castShadow = true;
-houseGroup.add(gableRoofL);
+const cushionMat = new THREE.MeshPhysicalMaterial({ color: 0xf7f0df, roughness: 0.88, sheen: 0.5, sheenColor: 0xffffff });
+const sofaFrame = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.28, 0.88), teakWoodMat);
+sofaFrame.position.set(-1.05, 0.76, -3.55);
+const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.65, 0.18), cushionMat);
+sofaBack.position.set(-1.05, 1.15, -3.90);
+const sofaSeatL = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.18, 0.74), cushionMat);
+sofaSeatL.position.set(-1.58, 0.95, -3.50);
+const sofaSeatR = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.18, 0.74), cushionMat);
+sofaSeatR.position.set(-0.52, 0.95, -3.50);
+const pillow1 = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.30, 0.14), clayMat(0xd96443, 0.82));
+pillow1.position.set(-1.72, 1.16, -3.70); pillow1.rotation.z = 0.2;
+const pillow2 = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.30, 0.14), clayMat(0x217a4b, 0.82));
+pillow2.position.set(-0.38, 1.16, -3.70); pillow2.rotation.z = -0.2;
+interiorGroup.add(sofaFrame, sofaBack, sofaSeatL, sofaSeatR, pillow1, pillow2);
 
-const gableRoofR = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.15, 2.15), terracottaMat);
-gableRoofR.position.set(-0.78, 4.38, 0.72);
-gableRoofR.rotation.z = -0.56;
-gableRoofR.castShadow = true;
-houseGroup.add(gableRoofR);
+// Coffee Table & Ceramic Tea Set
+const tableTop = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.07, 0.74), teakWoodMat);
+tableTop.position.set(-0.15, 0.96, -2.35);
+const tableBase = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.32, 0.52), teakWoodMat);
+tableBase.position.set(-0.15, 0.78, -2.35);
+const kettle = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 12), clayMat(0xc55434, 0.35));
+kettle.position.set(-0.26, 1.06, -2.32);
+const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.038, 0.075, 10), clayMat(0xffffff, 0.25));
+cup.position.set(0.02, 1.03, -2.40);
+interiorGroup.add(tableTop, tableBase, kettle, cup);
 
-const gableShape = new THREE.Shape();
-gableShape.moveTo(-1.15, 0);
-gableShape.lineTo(1.15, 0);
-gableShape.lineTo(0, 0.92);
-gableShape.closePath();
-const gableTri = new THREE.Mesh(new THREE.ExtrudeGeometry(gableShape, { depth: 0.1, bevelEnabled: false }), teakWoodMat);
-gableTri.position.set(-1.34, 3.92, 1.66);
-houseGroup.add(gableTri);
+// Credenza + Wall Painting + Brass Hanging Pendant Lamp + Corner Floor Lamp
+const credenza = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.52, 0.46), teakWoodMat);
+credenza.position.set(1.65, 0.88, -4.06);
+const artFrame = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.72, 0.06), teakWoodMat);
+artFrame.position.set(-1.05, 1.88, -4.29);
+const artCanvas = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 0.56), clayMat(0xea9a3d, 0.65));
+artCanvas.position.set(-1.05, 1.88, -4.25);
+const pCord = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.56, 6), teakWoodMat);
+pCord.position.set(0.45, 2.34, -2.15);
+const pShade = new THREE.Mesh(new THREE.ConeGeometry(0.30, 0.22, 16), winGlowMat);
+pShade.position.set(0.45, 2.06, -2.15);
+interiorGroup.add(credenza, artFrame, artCanvas, pCord, pShade);
 
-// Terracotta Flower Pots Flanking Steps & Porch
-function addFlowerPot(x, y, z, flowerColor = 0xf43f5e) {
-  const pg = new THREE.Group();
-  pg.position.set(x, y, z);
-  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.13, 0.3, 10), potMat);
-  pot.position.y = 0.15;
-  pot.castShadow = true;
-  const bush = new THREE.Mesh(new THREE.SphereGeometry(0.24, 9, 9), shrubMat);
-  bush.position.y = 0.38;
-  bush.scale.set(1.1, 0.95, 1.1);
-  pg.add(pot, bush);
-  for (let f = 0; f < 3; f++) {
-    const fl = new THREE.Mesh(new THREE.SphereGeometry(0.055, 6, 6), clayMat(flowerColor, 0.6));
-    fl.position.set(Math.cos(f * 2.1) * 0.16, 0.46 + (f % 2) * 0.06, Math.sin(f * 2.1) * 0.16);
-    pg.add(fl);
-  }
-  houseGroup.add(pg);
+// Ascending Wooden Staircase on Right-Back Wall
+for (let st = 0; st < 7; st++) {
+  const sStep = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.16, 0.34), teakWoodMat);
+  sStep.position.set(3.15, 0.72 + st * 0.26, -1.65 - st * 0.34);
+  interiorGroup.add(sStep);
 }
-addFlowerPot(-0.98, 0.0, 2.55, 0xfb7185);
-addFlowerPot(0.98, 0.0, 2.55, 0xffffff);
-addFlowerPot(2.25, 0.0, 2.38, 0xfbbf24);
 
-// 3. Curved Warm Stepping-Stone Walkway Continuing Seamlessly Inside Through the Doorway
+// Indoor Potted Tropical Plants
+for (const [px, pz] of [[-2.25, -0.85], [-2.25, -3.75], [3.15, -0.75]]) {
+  const iPot = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.14, 0.34, 10), potMat);
+  iPot.position.set(px, 0.78, pz);
+  const iPlant = new THREE.Mesh(new THREE.SphereGeometry(0.30, 10, 10), shrubMat);
+  iPlant.scale.set(1.1, 1.25, 1.1);
+  iPlant.position.set(px, 1.12, pz);
+  interiorGroup.add(iPot, iPlant);
+}
+
+// 4. Curved Walk Path Aligned Exactly to model.glb Stone Walkway, 3 Porch Steps & Open Doorway
 const pathCurve = new THREE.CatmullRomCurve3([
-  new THREE.Vector3(-3.85, 0.06, 3.15),
-  new THREE.Vector3(-2.65, 0.06, 3.45),
-  new THREE.Vector3(-1.45, 0.06, 3.2),
-  houseToIsland(0.0, 0.08, 2.75),
-  houseToIsland(0.0, 0.36, 2.25),
-  houseToIsland(0.0, 0.52, 1.80),
-  houseToIsland(0.0, 0.53, 1.22),
-  houseToIsland(0.08, 0.53, 0.48),
-  houseToIsland(-0.08, 0.53, -0.05)
+  new THREE.Vector3(-2.45, 0.09, 5.10),
+  new THREE.Vector3(-1.10, 0.09, 4.45),
+  new THREE.Vector3(0.52, 0.10, 3.55),
+  new THREE.Vector3(0.60, 0.28, 2.78),
+  new THREE.Vector3(0.60, 0.48, 2.00),
+  new THREE.Vector3(0.60, 0.61, 1.25),
+  new THREE.Vector3(0.60, 0.62, 0.15),
+  new THREE.Vector3(0.55, 0.63, -1.65),
+  new THREE.Vector3(0.25, 0.63, -2.35)
 ]);
 
-for (let i = 0; i <= 14; i++) {
-  const u = i / 34;
-  if (u > 0.36) break;
-  const pt = pathCurve.getPoint(u);
-  const dirt = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.05, 12), soilMat);
-  dirt.position.set(pt.x, 0.02, pt.z);
-  dirt.receiveShadow = true;
-  islandGroup.add(dirt);
-  if (i % 2 === 0) {
-    const stone = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.31, 0.07, 8), stoneMat);
-    stone.position.set(pt.x + (i % 4 === 0 ? 0.1 : -0.09), 0.045, pt.z + (i % 4 === 0 ? -0.06 : 0.07));
-    stone.rotation.y = i * 0.55;
-    stone.receiveShadow = true;
-    islandGroup.add(stone);
-  }
-}
-
-// 4. Front-Left Waterfall Pouring Over Rocky Edge beside Walkway (matching reference image!)
+// 5. Shimmering Waterfall Droplets & Mist over model.glb's Front-Left Cliff Waterfall
 const fallParticles = [];
-const wfGroup = new THREE.Group();
-const wfPos = new THREE.Vector3(-1.75, 0.0, 4.95);
-wfGroup.position.copy(wfPos);
-wfGroup.rotation.y = -0.28;
-const wfLip = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.18, 0.9), waterMat);
-wfLip.position.set(0, 0.0, 0.1);
-const wfFall = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.34, 4.4, 12), waterMat);
-wfFall.scale.set(1.2, 1, 0.38);
-wfFall.position.set(0, -2.15, 0.58);
-wfGroup.add(wfLip, wfFall);
-islandGroup.add(wfGroup);
-
-const foamMat = clayMat(0xf0f9ff, 0.35);
-for (let i = 0; i < 18; i++) {
-  const drop = new THREE.Mesh(new THREE.SphereGeometry(0.11 + (i % 3) * 0.05, 8, 8), foamMat);
-  drop.userData = { baseX: wfPos.x, baseZ: wfPos.z, rotY: wfGroup.rotation.y, phase: i * 0.29, spreadX: ((i % 5) - 2) * 0.14 };
+const foamMat = new THREE.MeshBasicMaterial({ color: 0xecfeff, transparent: true, opacity: 0.72 });
+for (let i = 0; i < 32; i++) {
+  const drop = new THREE.Mesh(new THREE.SphereGeometry(0.04 + (i % 4) * 0.022, 8, 8), foamMat);
+  drop.userData = {
+    baseX: -0.75 + ((i % 7) - 3) * 0.24,
+    baseZ: 6.28 + (i % 3) * 0.16,
+    phase: i * 0.17
+  };
   islandGroup.add(drop);
   fallParticles.push(drop);
 }
 
-// 5. 3 Iconic Coconut Palms (2 behind-left, 1 tall right) + Flowering Garden Bushes
-const palmCrowns = [];
-function createCoconutPalm(x, z, scale = 1, lean = 0.2) {
-  const pg = new THREE.Group();
-  pg.position.set(x, 0, z);
-  let curY = 0;
-  let curX = 0;
-  for (let s = 0; s < 6; s++) {
-    const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.105 * scale, 0.145 * scale, 0.62 * scale, 8), palmTrunkMat);
-    curY += 0.53 * scale;
-    curX += lean * (s * 0.14) * scale;
-    seg.position.set(curX, curY - 0.25 * scale, 0);
-    seg.rotation.z = -lean * (s * 0.11);
-    seg.castShadow = true;
-    pg.add(seg);
-  }
-  const crown = new THREE.Group();
-  crown.position.set(curX + 0.08 * scale, curY + 0.05 * scale, 0);
-  for (let f = 0; f < 9; f++) {
-    const ang = (f / 9) * Math.PI * 2;
-    const frondPivot = new THREE.Group();
-    frondPivot.rotation.y = ang;
-    const f1 = new THREE.Mesh(new THREE.BoxGeometry(1.05 * scale, 0.06 * scale, 0.34 * scale), palmLeafMat);
-    f1.position.set(0.55 * scale, 0.06 * scale, 0);
-    f1.rotation.z = 0.12;
-    f1.castShadow = true;
-    const f2 = new THREE.Mesh(new THREE.ConeGeometry(0.24 * scale, 1.05 * scale, 4), palmLeafMat);
-    f2.rotation.z = -Math.PI / 2 - 0.55;
-    f2.scale.set(0.25, 1, 1);
-    f2.position.set(1.38 * scale, -0.22 * scale, 0);
-    f2.castShadow = true;
-    frondPivot.add(f1, f2);
-    crown.add(frondPivot);
-  }
-  for (let c = 0; c < 3; c++) {
-    const nut = new THREE.Mesh(new THREE.SphereGeometry(0.13 * scale, 8, 8), clayMat(0x52341d, 0.8));
-    nut.position.set(Math.cos(c * 2.1) * 0.16 * scale, -0.14 * scale, Math.sin(c * 2.1) * 0.16 * scale);
-    crown.add(nut);
-  }
-  pg.add(crown);
-  islandGroup.add(pg);
-  palmCrowns.push({ group: crown, phase: x + z });
-}
-
-createCoconutPalm(-3.4, -2.5, 1.18, -0.22);
-createCoconutPalm(-4.6, -0.4, 0.96, -0.24);
-createCoconutPalm(4.75, -0.65, 1.22, 0.24);
-
-// Lush Clay Bushes & White/Pink Blossoms around Island Rim
-[
-  [-4.4, 1.2, 0.44], [-3.1, 4.1, 0.4], [-0.4, 4.4, 0.42],
-  [2.5, 3.6, 0.48], [4.2, 1.8, 0.46], [3.6, -2.8, 0.5], [-1.8, -3.9, 0.5]
-].forEach(([sx, sz, ss], i) => {
-  const bush = new THREE.Mesh(new THREE.SphereGeometry(ss, 10, 10), shrubMat);
-  bush.scale.set(1.25, 0.85, 1.1);
-  bush.position.set(sx, ss * 0.45, sz);
-  bush.castShadow = true;
-  islandGroup.add(bush);
-
-  for (let fl = 0; fl < 3; fl++) {
-    const flower = new THREE.Mesh(new THREE.SphereGeometry(0.08, 7, 7), clayMat(i % 2 === 0 ? 0xffffff : 0xf472b6, 0.55));
-    flower.position.set(sx + (fl - 1) * 0.16, ss * 0.96, sz + (fl % 2) * 0.14);
-    islandGroup.add(flower);
-  }
-});
-
-// 6. CHUBBY 3D CARTOON BOY (Open Mustard Jacket, Cream Shirt, Cuffed Blue Jeans, White Sneakers)
+// 6. HYPER-REALISTIC ARTICULATED 3D WALKING CHARACTER (Anatomical Knee/Elbow/Spine Rig + PBR Skin & Cloth)
 const boyGroup = new THREE.Group();
 islandGroup.add(boyGroup);
 
-const skinMat = clayMat(0xf4c29f, 0.72);
-const cheekMat = clayMat(0xf48b8b, 0.75);
-const hairMat = clayMat(0x231a16, 0.82);
-const jacketMat = clayMat(0xdba028, 0.74);
-const shirtMat = clayMat(0xf8f3e6, 0.82);
-const jeansMat = clayMat(0x23426d, 0.82);
-const sneakerMat = clayMat(0xf8fafc, 0.65);
+const skinMat = new THREE.MeshPhysicalMaterial({
+  color: 0xf1bfa0, roughness: 0.56, metalness: 0.01, clearcoat: 0.14, clearcoatRoughness: 0.65, sheen: 0.35, sheenColor: 0xffd1b8
+});
+const cheekMat = new THREE.MeshPhysicalMaterial({ color: 0xea857e, roughness: 0.68, sheen: 0.3 });
+const hairMat = new THREE.MeshStandardMaterial({ color: 0x1c1512, roughness: 0.62, metalness: 0.04 });
+const jacketMat = new THREE.MeshPhysicalMaterial({ color: 0xd99b26, roughness: 0.78, sheen: 0.55, sheenColor: 0xfde68a });
+const shirtMat = new THREE.MeshPhysicalMaterial({ color: 0xf6f0e2, roughness: 0.84, sheen: 0.4 });
+const jeansMat = new THREE.MeshPhysicalMaterial({ color: 0x223e68, roughness: 0.88, sheen: 0.35 });
+const sneakerMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.42, metalness: 0.02 });
+const soleMat = new THREE.MeshStandardMaterial({ color: 0xd6d3cd, roughness: 0.75 });
 
-const boyBodyRoot = new THREE.Group();
-boyGroup.add(boyBodyRoot);
+// Pelvis Root (height ~ 0.62 above ground for natural ~1.36 unit human proportion)
+const pelvisGroup = new THREE.Group();
+pelvisGroup.position.set(0, 0.60, 0);
+boyGroup.add(pelvisGroup);
 
-const shirtTorso = new THREE.Mesh(new THREE.SphereGeometry(0.31, 16, 16), shirtMat);
-shirtTorso.scale.set(1.0, 1.08, 0.9);
-shirtTorso.position.set(0, 0.56, 0);
-shirtTorso.castShadow = true;
-boyBodyRoot.add(shirtTorso);
+const pelvisMesh = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 14), jeansMat);
+pelvisMesh.scale.set(1.18, 0.85, 0.92);
+pelvisMesh.castShadow = true;
+pelvisGroup.add(pelvisMesh);
 
-const jacketBody = new THREE.Mesh(new THREE.CylinderGeometry(0.295, 0.335, 0.48, 16, 1, false, 0.4, Math.PI * 1.72), jacketMat);
-jacketBody.position.set(0, 0.54, -0.02);
-jacketBody.rotation.y = Math.PI * 0.64;
-jacketBody.castShadow = true;
-boyBodyRoot.add(jacketBody);
+// Articulated Spine / Torso (counter-rotates against hips for natural gait!)
+const torsoGroup = new THREE.Group();
+torsoGroup.position.set(0, 0.06, 0);
+pelvisGroup.add(torsoGroup);
 
-const boyHead = new THREE.Group();
-boyHead.position.set(0, 0.98, 0.02);
-boyBodyRoot.add(boyHead);
+const innerShirt = new THREE.Mesh(new THREE.CapsuleGeometry(0.145, 0.22, 8, 16), shirtMat);
+innerShirt.scale.set(1.05, 1.0, 0.82);
+innerShirt.position.set(0, 0.19, 0);
+innerShirt.castShadow = true;
+torsoGroup.add(innerShirt);
 
-const headSphere = new THREE.Mesh(new THREE.SphereGeometry(0.28, 18, 18), skinMat);
-headSphere.scale.set(1.06, 0.98, 1.02);
-headSphere.castShadow = true;
-boyHead.add(headSphere);
+const jacketShell = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.175, 0.36, 18, 1, false, 0.42, Math.PI * 1.72), jacketMat);
+jacketShell.position.set(0, 0.19, -0.015);
+jacketShell.rotation.y = Math.PI * 0.64;
+jacketShell.castShadow = true;
+torsoGroup.add(jacketShell);
 
 for (const side of [-1, 1]) {
-  const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), cheekMat);
-  cheek.position.set(side * 0.16, -0.04, 0.21);
-  boyHead.add(cheek);
-
-  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 10), clayMat(0x111827, 0.2));
-  eye.position.set(side * 0.10, 0.04, 0.25);
-  boyHead.add(eye);
-
-  const glint = new THREE.Mesh(new THREE.SphereGeometry(0.013, 6, 6), clayMat(0xffffff, 0.1));
-  glint.position.set(side * 0.11, 0.055, 0.28);
-  boyHead.add(glint);
+  const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.18, 0.04), jacketMat);
+  lapel.position.set(side * 0.085, 0.28, 0.11);
+  lapel.rotation.z = side * -0.18;
+  torsoGroup.add(lapel);
 }
-const nose = new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 10), clayMat(0xe5a47e, 0.7));
-nose.position.set(0, 0.0, 0.28);
-boyHead.add(nose);
 
-const hairCrown = new THREE.Mesh(new THREE.SphereGeometry(0.29, 14, 14), hairMat);
-hairCrown.position.set(0, 0.08, -0.04);
-hairCrown.scale.set(1.06, 0.93, 1.03);
-boyHead.add(hairCrown);
+// Neck & Expressive Head (Corneal Gloss Eyes, Eyelids, Nose Bridge, Ears, Layered Hair)
+const neckGroup = new THREE.Group();
+neckGroup.position.set(0, 0.37, 0.01);
+torsoGroup.add(neckGroup);
+
+const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.09, 12), skinMat);
+neckMesh.position.y = 0.03;
+neckGroup.add(neckMesh);
+
+const headGroup = new THREE.Group();
+headGroup.position.set(0, 0.16, 0.01);
+neckGroup.add(headGroup);
+
+const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.165, 22, 20), skinMat);
+cranium.scale.set(0.98, 1.06, 0.98);
+cranium.castShadow = true;
+headGroup.add(cranium);
+
+const chin = new THREE.Mesh(new THREE.SphereGeometry(0.085, 14, 12), skinMat);
+chin.position.set(0, -0.085, 0.08);
+headGroup.add(chin);
+
+for (const side of [-1, 1]) {
+  const ear = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 10), skinMat);
+  ear.scale.set(0.55, 1.0, 0.75);
+  ear.position.set(side * 0.16, -0.01, -0.01);
+  headGroup.add(ear);
+
+  const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 10), cheekMat);
+  cheek.scale.set(1.1, 0.75, 0.65);
+  cheek.position.set(side * 0.09, -0.04, 0.125);
+  headGroup.add(cheek);
+
+  const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 12), clayMat(0xfefefe, 0.25));
+  sclera.position.set(side * 0.058, 0.015, 0.142);
+  headGroup.add(sclera);
+
+  const iris = new THREE.Mesh(new THREE.SphereGeometry(0.017, 10, 10), new THREE.MeshPhysicalMaterial({ color: 0x1b1410, roughness: 0.08, clearcoat: 1.0 }));
+  iris.position.set(side * 0.058, 0.015, 0.158);
+  headGroup.add(iris);
+
+  const brow = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.012, 0.015), hairMat);
+  brow.position.set(side * 0.058, 0.054, 0.155);
+  brow.rotation.z = side * -0.08;
+  headGroup.add(brow);
+}
+
+const noseBridge = new THREE.Mesh(new THREE.SphereGeometry(0.023, 10, 10), skinMat);
+noseBridge.scale.set(0.85, 1.1, 1.15);
+noseBridge.position.set(0, -0.015, 0.166);
+headGroup.add(noseBridge);
+
+const hairDome = new THREE.Mesh(new THREE.SphereGeometry(0.172, 18, 16), hairMat);
+hairDome.position.set(0, 0.038, -0.022);
+hairDome.scale.set(1.03, 0.96, 1.04);
+hairDome.castShadow = true;
+headGroup.add(hairDome);
+
 [
-  [-0.14, 0.24, 0.14, 0.11], [0.02, 0.27, 0.16, 0.12], [0.16, 0.23, 0.12, 0.10],
-  [-0.22, 0.14, 0.04, 0.11], [0.22, 0.14, 0.02, 0.10], [-0.08, 0.22, -0.18, 0.12],
-  [0.10, 0.20, -0.18, 0.11]
+  [-0.08, 0.14, 0.09, 0.068], [0.02, 0.16, 0.10, 0.072], [0.09, 0.13, 0.07, 0.062],
+  [-0.13, 0.08, 0.02, 0.064], [0.13, 0.08, 0.01, 0.062], [-0.04, 0.13, -0.11, 0.072], [0.06, 0.12, -0.11, 0.068]
 ].forEach(([hx, hy, hz, hr]) => {
   const curl = new THREE.Mesh(new THREE.SphereGeometry(hr, 10, 10), hairMat);
   curl.position.set(hx, hy, hz);
-  boyHead.add(curl);
+  headGroup.add(curl);
 });
 
-const leftArm = new THREE.Group();
-leftArm.position.set(-0.34, 0.72, 0);
-const lSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.22, 6, 10), jacketMat);
-lSleeve.position.y = -0.14;
-lSleeve.castShadow = true;
-const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), skinMat);
-lHand.position.y = -0.30;
-leftArm.add(lSleeve, lHand);
-boyBodyRoot.add(leftArm);
+// Articulated Arms (Shoulder -> Upper Arm -> Elbow Joint -> Forearm -> Hand + Smartphone/Smart-Key)
+function buildArm(side) {
+  const shoulder = new THREE.Group();
+  shoulder.position.set(side * 0.195, 0.31, 0);
+  const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.16, 6, 12), jacketMat);
+  upperArm.position.y = -0.10;
+  upperArm.castShadow = true;
+  shoulder.add(upperArm);
 
-const rightArm = new THREE.Group();
-rightArm.position.set(0.34, 0.72, 0);
-const rSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.22, 6, 10), jacketMat);
-rSleeve.position.y = -0.14;
-rSleeve.castShadow = true;
-const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), skinMat);
-rHand.position.y = -0.30;
-const smartKey = new THREE.Mesh(
-  new THREE.BoxGeometry(0.06, 0.1, 0.02),
-  new THREE.MeshStandardMaterial({ color: 0x1e293b, emissive: 0x38bdf8, emissiveIntensity: 0.9, roughness: 0.25 })
-);
-smartKey.position.set(0, -0.31, 0.06);
-rightArm.add(rSleeve, rHand, smartKey);
-boyBodyRoot.add(rightArm);
+  const elbow = new THREE.Group();
+  elbow.position.set(0, -0.20, 0);
+  shoulder.add(elbow);
 
-function makeLeg(xOffset) {
-  const lg = new THREE.Group();
-  lg.position.set(xOffset, 0.34, 0);
-  const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.10, 0.18, 6, 10), jeansMat);
-  leg.position.y = -0.14;
-  leg.castShadow = true;
-  const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.11, 0.25), sneakerMat);
-  shoe.position.set(0, -0.30, 0.05);
-  shoe.castShadow = true;
-  lg.add(leg, shoe);
-  boyBodyRoot.add(lg);
-  return lg;
+  const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.044, 0.15, 6, 12), jacketMat);
+  forearm.position.y = -0.09;
+  forearm.castShadow = true;
+  const hand = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), skinMat);
+  hand.scale.set(0.9, 1.15, 0.8);
+  hand.position.y = -0.19;
+  elbow.add(forearm, hand);
+
+  if (side > 0) {
+    const phone = new THREE.Mesh(
+      new THREE.BoxGeometry(0.038, 0.07, 0.012),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x38bdf8, emissiveIntensity: 0.9, roughness: 0.2 })
+    );
+    phone.position.set(0, -0.20, 0.036);
+    phone.rotation.x = -0.5;
+    elbow.add(phone);
+  }
+  torsoGroup.add(shoulder);
+  return { shoulder, elbow };
 }
-const leftLeg = makeLeg(-0.14);
-const rightLeg = makeLeg(0.14);
+const armL = buildArm(-1);
+const armR = buildArm(1);
+
+// Articulated Legs (Hip -> Thigh -> Knee Joint -> Calf -> Ankle Joint -> Sculpted Sneaker)
+function buildLeg(side) {
+  const hip = new THREE.Group();
+  hip.position.set(side * 0.088, -0.02, 0);
+  const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.064, 0.17, 6, 12), jeansMat);
+  thigh.position.y = -0.11;
+  thigh.castShadow = true;
+  hip.add(thigh);
+
+  const knee = new THREE.Group();
+  knee.position.set(0, -0.23, 0);
+  hip.add(knee);
+
+  const calf = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.17, 6, 12), jeansMat);
+  calf.position.y = -0.11;
+  calf.castShadow = true;
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.035, 12), clayMat(0x1b3254, 0.9));
+  cuff.position.y = -0.21;
+  knee.add(calf, cuff);
+
+  const ankle = new THREE.Group();
+  ankle.position.set(0, -0.24, 0);
+  knee.add(ankle);
+
+  const shoeUpper = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.065, 0.165), sneakerMat);
+  shoeUpper.position.set(0, -0.035, 0.035);
+  shoeUpper.castShadow = true;
+  const shoeSole = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.025, 0.175), soleMat);
+  shoeSole.position.set(0, -0.072, 0.035);
+  ankle.add(shoeUpper, shoeSole);
+
+  pelvisGroup.add(hip);
+  return { hip, knee, ankle };
+}
+const legL = buildLeg(-1);
+const legR = buildLeg(1);
 
 // 7. Multi-Depth Soft Pastel Sky Clouds & Distant Mini-Islets for Parallax Scrolling
 const cloudGroups = [];
@@ -1372,7 +1236,7 @@ const farIslets = [];
 ].forEach(([ix, iy, iz, iscale, pDepth], idx) => {
   const fg = new THREE.Group();
   const top = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.0, 0.45, 14), grassMat);
-  const bot = new THREE.Mesh(new THREE.ConeGeometry(2.0, 2.4, 8), rockDarkMat);
+  const bot = new THREE.Mesh(new THREE.ConeGeometry(2.0, 2.4, 8), farRockMat);
   bot.rotation.x = Math.PI;
   bot.position.y = -1.4;
   fg.add(top, bot);
@@ -1411,10 +1275,20 @@ let pointerNormX = 0;
 let pointerNormY = 0;
 let smoothPointerX = 0;
 let smoothPointerY = 0;
+let lastStoryStep = -1;
 
-window.addEventListener('pointermove', (e) => {
-  pointerNormX = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
-  pointerNormY = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
+// Pointer parallax is measured against the 3D stage, not the whole browser window.
+// That keeps the island's response subtle and predictable while the page scrolls.
+box.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch') return;
+  const rect = box.getBoundingClientRect();
+  pointerNormX = THREE.MathUtils.clamp(((e.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 2, -1, 1);
+  pointerNormY = THREE.MathUtils.clamp(((e.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 2, -1, 1);
+}, { passive: true });
+
+box.addEventListener('pointerleave', () => {
+  pointerNormX = 0;
+  pointerNormY = 0;
 }, { passive: true });
 
 function updateStoryUI(p) {
@@ -1423,13 +1297,15 @@ function updateStoryUI(p) {
   progressBar.style.width = `${pct}%`;
 
   const step = p < 0.25 ? 0 : (p < 0.48 ? 1 : (p < 0.72 ? 2 : 3));
+  if (step === lastStoryStep) return;
+  lastStoryStep = step;
   stepDots.forEach((d, i) => d.classList.toggle('active', i === step));
 
   const chapters = [
-    ['<i class="fas fa-walking"></i> Act 1 • Floating Island', 'Walking Along the <span style="color:var(--coral);">Meadow Path</span>', 'Scroll to walk forward across the sunlit stone path beside the waterfall on your floating Kerala island.'],
-    ['<i class="fas fa-shoe-prints"></i> Porch Approach', 'Climbing the <span style="color:var(--coral);">Stone Porch Steps</span>', 'Approaching the wooden veranda beneath terracotta roof tiles as the front door begins to open.'],
-    ['<i class="fas fa-door-open"></i> Seamless Entry', 'Stepping <span style="color:var(--coral);">Inside Your Home</span>', 'Gliding seamlessly through the open teak doorway from the floating island into warm sunlit interiors.'],
-    ['<i class="fas fa-couch"></i> Act 2 • Interior Parallax', 'Inside Your <span style="color:var(--coral);">Kerala Living Room</span>', 'Move your mouse and keep scrolling — explore the furnished living room before transitioning smoothly to live Rent & Sale listings.']
+    ['<i class="fas fa-walking"></i> Act 1 • Floating Island', 'Walking Along the <span style="color:var(--coral);">Meadow Path</span>', 'Scroll to follow the stone path beside the waterfall on your floating Kerala island.'],
+    ['<i class="fas fa-shoe-prints"></i> Porch Approach', 'Climbing the <span style="color:var(--coral);">Stone Porch Steps</span>', 'The camera moves closer to the wooden veranda as the front door begins to open.'],
+    ['<i class="fas fa-door-open"></i> Seamless Entry', 'Stepping <span style="color:var(--coral);">Inside Your Home</span>', 'The view passes through the open teak doorway into the warm, sunlit interior.'],
+    ['<i class="fas fa-couch"></i> Inside the Home', 'Your <span style="color:var(--coral);">Kerala Living Room</span>', 'Continue scrolling to explore the living room, then move on to the live Rent & Sale listings.']
   ];
   storyBadge.innerHTML = chapters[step][0];
   storyTitle.innerHTML = chapters[step][1];
@@ -1483,7 +1359,7 @@ document.querySelectorAll('.l3d-mode-btn').forEach(btn => {
 });
 
 box.addEventListener('pointerdown', (e) => {
-  if (e.target.closest('button, a')) return;
+  if (e.pointerType === 'touch' || e.target.closest('button, a')) return;
   isDragging = true;
   lastX = e.clientX;
   lastY = e.clientY;
@@ -1497,12 +1373,14 @@ box.addEventListener('pointermove', (e) => {
   lastY = e.clientY;
 });
 box.addEventListener('pointerup', () => { isDragging = false; });
+box.addEventListener('pointercancel', () => { isDragging = false; });
+window.addEventListener('blur', () => { isDragging = false; });
 
 window.addEventListener('resize', handleResize);
 
 // --- SMOOTH CONTINUOUS ANIMATION LOOP ---
 const clock = new THREE.Clock();
-const camLookTarget = new THREE.Vector3(0.0, 0.35, -0.2);
+const camLookTarget = new THREE.Vector3(0.0, 0.2, 0.0);
 const desiredLook = new THREE.Vector3();
 
 function animate() {
@@ -1521,41 +1399,43 @@ function animate() {
     }
   }
 
-  walkProgress += (targetProgress - walkProgress) * 0.075;
-  dragYaw += (targetDragYaw - dragYaw) * 0.1;
-  dragPitch += (targetDragPitch - dragPitch) * 0.1;
+  // Exponential damping makes the scroll and camera motion feel equally smooth at 30/60/120 FPS.
+  const progressEase = 1 - Math.exp(-dt * 5.2);
+  const pointerEase = 1 - Math.exp(-dt * 5.8);
+  const cameraEase = 1 - Math.exp(-dt * 5.0);
+  walkProgress += (targetProgress - walkProgress) * progressEase;
+  dragYaw += (targetDragYaw - dragYaw) * (1 - Math.exp(-dt * 8.0));
+  dragPitch += (targetDragPitch - dragPitch) * (1 - Math.exp(-dt * 8.0));
   updateStoryUI(walkProgress);
 
-  // 1. Floating Island Gentle Hover & Responsive Mouse Tilt (dampened smoothly inside house)
-  smoothPointerX += (pointerNormX - smoothPointerX) * 0.065;
-  smoothPointerY += (pointerNormY - smoothPointerY) * 0.065;
+  // 1. Floating island: slow two-frequency bob, restrained mouse tilt and a tiny depth drift.
+  smoothPointerX += (pointerNormX - smoothPointerX) * pointerEase;
+  smoothPointerY += (pointerNormY - smoothPointerY) * pointerEase;
 
   const insideRatio = Math.max(0, Math.min(1, (walkProgress - 0.48) / 0.22));
   const insideSmooth = insideRatio * insideRatio * (3 - 2 * insideRatio);
+  const floatWeight = 1 - insideSmooth * 0.94;
+  const floatBob = Math.sin(t * 0.46) * 0.105 + Math.sin(t * 0.23 + 0.8) * 0.028;
 
-  islandGroup.position.y = Math.sin(t * 0.85) * (0.18 * (1 - insideSmooth * 0.7));
-  islandGroup.rotation.y = smoothPointerX * 0.14 * (1 - insideSmooth * 0.9);
-  islandGroup.rotation.z = (Math.sin(t * 0.55) * 0.012 - smoothPointerX * 0.025) * (1 - insideSmooth * 0.85);
-  islandGroup.rotation.x = (Math.cos(t * 0.45) * 0.009 + smoothPointerY * 0.055) * (1 - insideSmooth * 0.85);
+  islandGroup.position.set(
+    smoothPointerX * 0.16 * floatWeight,
+    floatBob * floatWeight,
+    -smoothPointerY * 0.07 * floatWeight
+  );
+  islandGroup.rotation.y = smoothPointerX * 0.16 * floatWeight;
+  islandGroup.rotation.z = (Math.sin(t * 0.42) * 0.009 - smoothPointerX * 0.018) * floatWeight;
+  islandGroup.rotation.x = (Math.cos(t * 0.38) * 0.007 + smoothPointerY * 0.032) * floatWeight;
   islandGroup.updateMatrixWorld(true);
 
-  // 2. Palm Fronds Gentle Breeze & Front-Left Cliff Waterfall
-  palmCrowns.forEach(pc => {
-    pc.group.rotation.z = Math.sin(t * 1.45 + pc.phase) * 0.055;
-    pc.group.rotation.x = Math.cos(t * 1.15 + pc.phase) * 0.035;
-  });
+  // 2. Shimmering Waterfall Spray over model.glb's Front-Left Cliff Cascade
   fallParticles.forEach(fp => {
-    const fProg = ((t * 1.35 + fp.userData.phase) % 1);
-    const cosR = Math.cos(fp.userData.rotY);
-    const sinR = Math.sin(fp.userData.rotY);
-    const localZ = 0.56 + fProg * 0.26;
-    const sx = fp.userData.spreadX || 0;
+    const fProg = ((t * 0.92 + fp.userData.phase) % 1);
     fp.position.set(
-      fp.userData.baseX + sinR * localZ + cosR * sx,
-      -0.08 - fProg * 4.35,
-      fp.userData.baseZ + cosR * localZ - sinR * sx
+      fp.userData.baseX + Math.sin(t * 2.2 + fp.userData.phase * 6) * 0.08,
+      0.15 - fProg * 4.75,
+      fp.userData.baseZ + fProg * 0.22
     );
-    fp.scale.setScalar(1.0 - fProg * 0.35);
+    fp.scale.setScalar(1.25 - fProg * 0.65);
   });
 
   // 3. Multi-Depth Parallax Clouds, Distant Mini-Islets & Motes
@@ -1574,7 +1454,7 @@ function animate() {
     sm.mesh.position.y = sm.baseY + Math.cos(t * 0.7 + sm.phase) * 0.22 + walkProgress * sm.pDepth * 1.1;
   });
 
-  // 4. Boy Walking Forward Along Path & Stepping Inside the Living Room
+  // 4. Hyper-Realistic Anatomical Walking Gait Along model.glb Path -> Inside Living Room
   const pos = pathCurve.getPointAt(walkProgress);
   const pRef = Math.min(0.95, walkProgress);
   const lookFrom = pathCurve.getPointAt(pRef);
@@ -1583,38 +1463,66 @@ function animate() {
 
   const pathYaw = Math.atan2(lookAhead.x - lookFrom.x, lookAhead.z - lookFrom.z);
   const settleTurn = walkProgress > 0.88 ? Math.min(1, (walkProgress - 0.88) / 0.10) : 0;
-  boyGroup.rotation.y = pathYaw + settleTurn * 2.35;
+  boyGroup.rotation.y = pathYaw + settleTurn * 2.45;
 
-  const isWalking = walkProgress > 0.025 && walkProgress < 0.92;
-  const stridePhase = walkProgress * 46.0;
+  const isWalking = walkProgress > 0.025 && walkProgress < 0.93;
+  const stridePhase = walkProgress * 54.0;
   if (isWalking) {
     const swing = Math.sin(stridePhase);
-    leftLeg.rotation.x = swing * 0.54;
-    rightLeg.rotation.x = -swing * 0.54;
-    leftArm.rotation.x = -swing * 0.46;
-    rightArm.rotation.x = swing * 0.46 - 0.12;
-    boyBodyRoot.position.y = Math.abs(Math.cos(stridePhase)) * 0.065;
-    boyBodyRoot.rotation.z = swing * 0.075;
-    boyHead.rotation.x = -0.06 + Math.sin(stridePhase * 2) * 0.035;
+    const cosPhase = Math.cos(stridePhase);
+
+    // Biomechanical gait: pelvis bob + hip yaw + spinal counter-rotation
+    pelvisGroup.position.y = 0.60 + Math.abs(cosPhase) * 0.042;
+    pelvisGroup.rotation.y = swing * 0.095;
+    pelvisGroup.rotation.z = swing * 0.032;
+    torsoGroup.rotation.y = -swing * 0.115;
+
+    // Articulated Hip -> Knee -> Ankle flexion
+    legL.hip.rotation.x = swing * 0.52;
+    legR.hip.rotation.x = -swing * 0.52;
+    legL.knee.rotation.x = Math.max(0.05, -cosPhase * 0.68 + 0.14);
+    legR.knee.rotation.x = Math.max(0.05, cosPhase * 0.68 + 0.14);
+    legL.ankle.rotation.x = -swing * 0.22;
+    legR.ankle.rotation.x = swing * 0.22;
+
+    // Natural Shoulder -> Elbow opposite swing
+    armL.shoulder.rotation.x = -swing * 0.42;
+    armL.elbow.rotation.x = -0.34 - Math.max(0, swing) * 0.25;
+    armR.shoulder.rotation.x = swing * 0.36 - 0.08;
+    armR.elbow.rotation.x = -0.45 + Math.min(0, swing) * 0.2;
+
+    headGroup.rotation.x = -0.04 + Math.sin(stridePhase * 2) * 0.025;
+    headGroup.rotation.y = Math.sin(stridePhase) * 0.035;
   } else {
-    leftLeg.rotation.x *= 0.85;
-    rightLeg.rotation.x *= 0.85;
-    leftArm.rotation.x *= 0.85;
-    rightArm.rotation.x += ((walkProgress >= 0.92 ? -0.45 : -0.1) - rightArm.rotation.x) * 0.12;
-    boyBodyRoot.position.y *= 0.85;
-    boyBodyRoot.rotation.z *= 0.85;
-    boyHead.rotation.x = -0.05 + Math.sin(t * 1.8) * 0.025;
+    const idleMix = 1 - Math.exp(-dt * 8.0);
+    pelvisGroup.position.y += (0.60 - pelvisGroup.position.y) * idleMix;
+    pelvisGroup.rotation.y *= 0.85;
+    pelvisGroup.rotation.z *= 0.85;
+    torsoGroup.rotation.y *= 0.85;
+    legL.hip.rotation.x *= 0.85;
+    legR.hip.rotation.x *= 0.85;
+    legL.knee.rotation.x *= 0.85;
+    legR.knee.rotation.x *= 0.85;
+    legL.ankle.rotation.x *= 0.85;
+    legR.ankle.rotation.x *= 0.85;
+    armL.shoulder.rotation.x *= 0.85;
+    armL.elbow.rotation.x += (-0.18 - armL.elbow.rotation.x) * idleMix;
+    armR.shoulder.rotation.x += ((walkProgress >= 0.93 ? -0.32 : -0.06) - armR.shoulder.rotation.x) * idleMix;
+    armR.elbow.rotation.x += (-0.55 - armR.elbow.rotation.x) * idleMix;
+    headGroup.rotation.x = -0.03 + Math.sin(t * 1.6) * 0.02;
+    headGroup.rotation.y = Math.sin(t * 0.8) * 0.08;
   }
 
-  // 5. Front Door Swings Smoothly Open Inward (clearing doorway before camera glides inside)
-  const doorOpenAmt = walkProgress < 0.36 ? 0 : Math.min(1, (walkProgress - 0.36) / 0.16);
+  // 5. Hinged Teak Door Swings Smoothly Open Inside Carved model.glb Doorway
+  const doorRaw = Math.max(0, Math.min(1, (walkProgress - 0.34) / 0.18));
+  const doorOpenAmt = doorRaw * doorRaw * (3 - 2 * doorRaw);
   doorPivot.rotation.y = doorOpenAmt * 1.48;
-  verandaLight.intensity = 1.5 + doorOpenAmt * 1.5;
-  interiorLight.intensity = 2.2 + doorOpenAmt * 1.2;
+  verandaLight.intensity = 1.4 + doorOpenAmt * 1.4;
+  interiorLight.intensity = 2.4 + doorOpenAmt * 1.4;
 
-  // 6. Seamless Two-Act Camera Fly-Through: Full Zoomed-Out Island (Right) -> Doorway -> Living Room
+  // 6. Seamless Camera Fly-Through: Full Zoomed-Out model.glb Island -> Doorway -> Interior Room
   const offsetFrac = 0.14 * (1 - insideSmooth);
-  const fovDeg = 38 + insideSmooth * 12;
+  const fovDeg = 38 + insideSmooth * 14;
   setCameraFraming(offsetFrac, fovDeg);
 
   let desiredCamPos;
@@ -1622,37 +1530,39 @@ function animate() {
     const a1 = Math.max(0, Math.min(1, walkProgress / 0.52));
     const s1 = a1 * a1 * (3 - 2 * a1);
     const rotAngle = dragYaw * (1 - s1 * 0.6) + smoothPointerX * 0.14 * (1 - s1 * 0.5);
-    const extOffset = new THREE.Vector3(-6.2, 8.2, 26.5);
+    const extOffset = new THREE.Vector3(-8.5, 10.5, 34.5);
     const rx = extOffset.x * Math.cos(rotAngle) - extOffset.z * Math.sin(rotAngle);
     const rz = extOffset.x * Math.sin(rotAngle) + extOffset.z * Math.cos(rotAngle);
-    const extCam = new THREE.Vector3(rx, 8.2 + dragPitch * 6.5 - smoothPointerY * 0.9, rz);
+    const extCam = new THREE.Vector3(
+      rx + smoothPointerX * 0.72,
+      10.5 + dragPitch * 6.0 - smoothPointerY * 0.75,
+      rz - smoothPointerY * 0.40
+    );
 
-    const porchCamLocal = houseToIsland(0.0, 1.42, 2.75);
-    const porchCamWorld = porchCamLocal.clone().applyMatrix4(islandGroup.matrixWorld);
+    const porchCamWorld = new THREE.Vector3(0.60, 1.48, 3.05).applyMatrix4(islandGroup.matrixWorld);
+    desiredCamPos = extCam.lerp(porchCamWorld, Math.pow(s1, 1.25));
 
-    desiredCamPos = extCam.lerp(porchCamWorld, Math.pow(s1, 1.18));
-
-    const extLook = new THREE.Vector3(0.0, 0.35, -0.2);
-    const porchLookWorld = houseToIsland(0.0, 1.18, -0.55).applyMatrix4(islandGroup.matrixWorld);
+    const extLook = new THREE.Vector3(0.0, 0.2, 0.0);
+    const porchLookWorld = new THREE.Vector3(0.60, 1.25, -1.6).applyMatrix4(islandGroup.matrixWorld);
     desiredLook.copy(extLook).lerp(porchLookWorld, s1);
   } else {
     const a2 = Math.max(0, Math.min(1, (walkProgress - 0.52) / 0.48));
     const s2 = a2 * a2 * (3 - 2 * a2);
-    const camLocalZ = 2.75 - s2 * 2.05;
-    const rPanRaw = Math.max(0, Math.min(1, (1.15 - camLocalZ) / 0.45));
+    const camLocalZ = 3.05 - s2 * 3.60;
+    const rPanRaw = Math.max(0, Math.min(1, (0.05 - camLocalZ) / 0.65));
     const rPan = rPanRaw * rPanRaw * (3 - 2 * rPanRaw);
-    const camLocalX = rPan * (0.45 + smoothPointerX * 0.42);
-    const camLocalY = 1.42 - s2 * 0.08 - smoothPointerY * 0.20 * rPan;
-    desiredCamPos = houseToIsland(camLocalX, camLocalY, camLocalZ).applyMatrix4(islandGroup.matrixWorld);
+    const camLocalX = 0.60 + rPan * (0.45 + smoothPointerX * 0.48);
+    const camLocalY = 1.48 - s2 * 0.10 - smoothPointerY * 0.22 * rPan;
+    desiredCamPos = new THREE.Vector3(camLocalX, camLocalY, camLocalZ).applyMatrix4(islandGroup.matrixWorld);
 
-    const lookLocalX = -rPan * (0.35 + smoothPointerX * 0.25);
-    const lookLocalY = 1.18 - s2 * 0.12 + smoothPointerY * 0.14 * rPan;
-    const lookLocalZ = -0.55 - s2 * 0.52;
-    desiredLook.copy(houseToIsland(lookLocalX, lookLocalY, lookLocalZ).applyMatrix4(islandGroup.matrixWorld));
+    const lookLocalX = 0.60 - rPan * (0.75 + smoothPointerX * 0.28);
+    const lookLocalY = 1.25 - s2 * 0.10 + smoothPointerY * 0.14 * rPan;
+    const lookLocalZ = -1.6 - s2 * 1.25;
+    desiredLook.copy(new THREE.Vector3(lookLocalX, lookLocalY, lookLocalZ).applyMatrix4(islandGroup.matrixWorld));
   }
 
-  camera.position.lerp(desiredCamPos, 0.09);
-  camLookTarget.lerp(desiredLook, 0.10);
+  camera.position.lerp(desiredCamPos, cameraEase);
+  camLookTarget.lerp(desiredLook, 1 - Math.exp(-dt * 5.8));
   camera.lookAt(camLookTarget);
 
   renderer.render(scene, camera);

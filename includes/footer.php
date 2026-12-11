@@ -9,7 +9,12 @@
     <div class="grid grid-4">
       <div>
         <h4><i class="fas fa-home" style="color:var(--coral);"></i> Smart Home</h4>
-        <p style="font-size:0.88rem;color:#B4C9BE;">Better Homes. Stronger Communities. AI-powered property rental &amp; management with KSEB duplicate protection and e-agreements.</p>
+        <p style="font-size:0.88rem;color:#B4C9BE;">Better Homes. Stronger Communities. AI-powered Kerala property rental &amp; management with KSEB duplicate protection and e-agreements.</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;">
+          <span class="badge" style="background:rgba(255,255,255,0.1);color:#D5E2DB;">KSEB Verified</span>
+          <span class="badge" style="background:rgba(255,255,255,0.1);color:#D5E2DB;">25k ML AI</span>
+          <span class="badge" style="background:rgba(255,255,255,0.1);color:#D5E2DB;">E-Sign Ready</span>
+        </div>
       </div>
       <div>
         <h4>Explore</h4>

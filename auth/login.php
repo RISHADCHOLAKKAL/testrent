@@ -67,41 +67,59 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $pageTitle = 'Sign In – Smart Home';
 require_once ROOT_PATH . '/includes/header.php';
 ?>
-<div class="container" style="max-width:460px;margin:56px auto;">
-  <div class="card">
-    <h2 style="margin-top:0;">Welcome Back</h2>
-    <p style="color:var(--text-muted);font-size:0.92rem;">Sign in to manage your properties, visits, or rentals.</p>
-
-    <?php if ($error): ?>
-      <div class="alert alert-danger"><i class="fas fa-exclamation-triangle"></i><span><?= e($error) ?></span></div>
-    <?php endif; ?>
-
-    <form method="POST">
-      <?= csrf_field() ?>
-      <div class="form-group">
-        <label class="form-label">Email Address</label>
-        <input type="email" name="email" class="form-control" required autofocus>
+<div class="auth-split-shell">
+  <div class="auth-split-grid">
+    <div class="auth-showcase">
+      <div>
+        <span class="badge" style="background:rgba(255,255,255,0.16);color:#fff;margin-bottom:14px;"><i class="fas fa-shield-alt"></i> Smart Home Portal</span>
+        <h2 style="color:#fff;margin:0 0 12px;font-size:1.85rem;">Verified Living Across Kerala</h2>
+        <p style="color:#D5E2DB;font-size:0.92rem;margin:0 0 24px;">Access your rental agreements, AI rent valuations, KSEB-verified property listings, and direct owner-tenant chat in one secure place.</p>
       </div>
-      <div class="form-group">
-        <label class="form-label">Password</label>
-        <input type="password" name="password" class="form-control" required>
+      <div style="display:grid;gap:10px;position:relative;z-index:1;">
+        <div style="background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.16);border-radius:14px;padding:12px 14px;font-size:0.84rem;">
+          <i class="fas fa-check-circle" style="color:#86EFAC;margin-right:6px;"></i> <strong>100% Authentic Listings</strong> — 13-digit KSEB protected
+        </div>
+        <div style="background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.16);border-radius:14px;padding:12px 14px;font-size:0.84rem;">
+          <i class="fas fa-file-signature" style="color:#FDBA74;margin-right:6px;"></i> <strong>Instant E-Sign &amp; Receipts</strong> — legally structured PDFs
+        </div>
       </div>
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;font-size:0.88rem;">
-        <a href="<?= BASE_URL ?>/auth/forgot_password.php">Forgot password?</a>
-      </div>
-      <button type="submit" class="btn btn-primary" style="width:100%;">Sign In</button>
-    </form>
-
-    <div class="code-box-soft" style="margin-top:20px;font-size:0.82rem;color:var(--text-muted);">
-      <strong>Demo Accounts (Password: <code>password</code>):</strong><br>
-      Admin: <code>admin@smarthome.local</code><br>
-      Owner: <code>rajesh.owner@smarthome.local</code><br>
-      Tenant: <code>arjun.tenant@smarthome.local</code>
     </div>
-    <p style="text-align:center;margin-top:16px;font-size:0.9rem;">
-      New to Smart Home? <a href="<?= BASE_URL ?>/auth/register.php">Create Account</a> &bull;
-      <a href="<?= BASE_URL ?>/service_provider/register.php">Register as Service Provider</a>
-    </p>
+
+    <div class="auth-form-pane">
+      <h2 style="margin:0 0 6px;">Welcome Back</h2>
+      <p style="color:var(--text-muted);font-size:0.9rem;margin:0 0 20px;">Sign in to manage your properties, visits, or rentals.</p>
+
+      <?php if ($error): ?>
+        <div class="alert alert-danger"><i class="fas fa-exclamation-triangle"></i><span><?= e($error) ?></span></div>
+      <?php endif; ?>
+
+      <form method="POST">
+        <?= csrf_field() ?>
+        <div class="form-group">
+          <label class="form-label">Email Address</label>
+          <input type="email" name="email" id="loginEmail" class="form-control" required autofocus>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Password</label>
+          <input type="password" name="password" id="loginPass" class="form-control" required>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;font-size:0.86rem;">
+          <a href="<?= BASE_URL ?>/auth/forgot_password.php">Forgot password?</a>
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg" style="width:100%;">Sign In &rarr;</button>
+      </form>
+
+      <div class="code-box-soft" style="margin-top:20px;font-size:0.8rem;color:var(--text-muted);">
+        <strong>Demo Accounts (Password: <code>password</code>):</strong><br>
+        Admin: <code>admin@smarthome.local</code><br>
+        Owner: <code>rajesh.owner@smarthome.local</code><br>
+        Tenant: <code>arjun.tenant@smarthome.local</code>
+      </div>
+      <p style="text-align:center;margin-top:16px;font-size:0.88rem;color:var(--text-muted);">
+        New to Smart Home? <a href="<?= BASE_URL ?>/auth/register.php"><strong>Create Account</strong></a> &bull;
+        <a href="<?= BASE_URL ?>/service_provider/register.php">Service Provider Sign Up</a>
+      </p>
+    </div>
   </div>
 </div>
 <?php require_once ROOT_PATH . '/includes/footer.php'; ?>

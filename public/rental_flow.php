@@ -137,6 +137,31 @@ foreach ($agreements as $agrRow) {
     }
 }
 
+$fqcByAgreement = [];
+$fqcPendingCount = 0;
+try {
+    $fqcStmt = $pdo->prepare('
+        SELECT fqc.*, u.full_name AS submitted_name
+        FROM final_quality_checks fqc
+        JOIN rental_agreements ra ON ra.id = fqc.agreement_id
+        JOIN users u ON u.id = fqc.submitted_by
+        WHERE ' . ($isOwner ? 'ra.owner_id = ?' : 'ra.tenant_id = ?')
+    );
+    $fqcStmt->execute([$uid]);
+    foreach ($fqcStmt->fetchAll() as $fr) {
+        $fqcByAgreement[(int)$fr['agreement_id']] = $fr;
+    }
+} catch (Throwable $e) {
+    $fqcByAgreement = [];
+}
+
+foreach ($currentAgreements as $ca) {
+    $fq = $fqcByAgreement[(int)$ca['id']] ?? null;
+    if (!$fq || $fq['status'] !== 'confirmed') {
+        $fqcPendingCount++;
+    }
+}
+
 $pendingAppsCount = 0;
 foreach ($apps as $ap) {
     if (in_array($ap['status'], ['pending', 'info_requested'], true)) {
@@ -293,54 +318,76 @@ $pageTitle = 'Applications & Docs – Smart Home';
 require_once ROOT_PATH . '/includes/header.php';
 ?>
 <style>
-.rf-hero {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 14px;
-  margin-bottom: 18px;
-}
-.rf-hero h2 { margin: 0; font-size: 1.5rem; }
-.rf-hero p { margin: 4px 0 0; color: var(--text-muted); font-size: 0.9rem; }
-.rf-steps-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 12px;
-  margin-bottom: 22px;
-}
-.rf-step-card {
-  text-align: left;
+.rf-tabbar-shell {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 14px 16px;
-  cursor: pointer;
-  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
-  color: var(--text);
+  border-radius: 18px;
+  padding: 6px;
+  box-shadow: var(--shadow-xs);
+  margin-bottom: 18px;
+  overflow-x: auto;
+}
+.rf-tabbar {
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: 6px;
+  min-width: max-content;
 }
-.rf-step-card:hover { transform: translateY(-2px); border-color: var(--primary); }
-.rf-step-card.active {
-  border-color: var(--coral);
-  box-shadow: 0 0 0 2px rgba(240, 106, 78, 0.18);
+.rf-tab-pill {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 13px;
+  padding: 10px 16px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
 }
-.rf-step-top {
+.rf-tab-pill:hover {
+  background: var(--bg-soft);
+  color: var(--secondary);
+}
+.rf-tab-pill.active {
+  background: var(--primary);
+  color: #fff !important;
+  box-shadow: 0 6px 16px rgba(33, 78, 61, 0.22);
+}
+[data-theme="dark"] .rf-tab-pill.active {
+  background: var(--coral);
+}
+.rf-tab-count {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  background: var(--bg-soft);
+  color: var(--secondary);
+}
+.rf-tab-pill.active .rf-tab-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+.rf-guide-strip {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  width: 100%;
-  font-size: 0.78rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
+  flex-wrap: wrap;
+  gap: 12px;
+  background: var(--primary-light);
+  border: 1px solid rgba(33, 78, 61, 0.16);
+  border-radius: 16px;
+  padding: 13px 18px;
+  margin-bottom: 22px;
+  font-size: 0.88rem;
 }
-.rf-step-card.active .rf-step-top { color: var(--coral); }
-.rf-step-title { font-weight: 700; font-size: 0.98rem; }
-.rf-step-sub { font-size: 0.8rem; color: var(--text-muted); }
+[data-theme="dark"] .rf-guide-strip {
+  border-color: rgba(124, 196, 160, 0.22);
+}
 
 .rf-section-head {
   display: flex;
@@ -355,8 +402,8 @@ require_once ROOT_PATH . '/includes/header.php';
 .rf-item-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 16px 18px;
+  border-radius: 18px;
+  padding: 18px 20px;
   margin-bottom: 14px;
   box-shadow: var(--shadow);
 }
@@ -395,8 +442,8 @@ require_once ROOT_PATH . '/includes/header.php';
 }
 .rf-subbox {
   margin-top: 14px;
-  padding: 12px;
-  border-radius: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
   background: var(--bg-soft);
   border: 1px solid var(--border);
 }
@@ -431,8 +478,8 @@ require_once ROOT_PATH . '/includes/header.php';
 .rf-kpi-pill {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 8px 14px;
+  border-radius: 12px;
+  padding: 9px 15px;
   font-size: 0.86rem;
 }
 </style>
@@ -440,56 +487,94 @@ require_once ROOT_PATH . '/includes/header.php';
 <div class="dash-layout">
   <?php require_once ROOT_PATH . '/includes/dashboard_sidebar.php'; ?>
   <main class="dash-main">
-    <div class="rf-hero no-print">
+    <div class="page-banner no-print">
       <div>
+        <span class="badge" style="background:rgba(255,255,255,0.16);color:#fff;margin-bottom:8px;"><i class="fas fa-folder-open"></i> <?= $isOwner ? 'Owner Registration &amp; Tenancy' : 'Tenant Onboarding Hub' ?></span>
         <h2>Applications &amp; Docs</h2>
         <p>
           <?= $isOwner
-            ? 'Review applications, sign & manage agreements, verify rent payments, and print police forms.'
-            : 'Apply for visited homes, track approvals, sign your agreement, and pay advance or monthly rent.' ?>
+            ? 'Review applications, verify registration quality checks, sign agreements, collect rent, and print police forms.'
+            : 'Apply for visited homes, confirm final quality checks, e-sign agreements, and pay advance or monthly rent.' ?>
         </p>
       </div>
-      <button type="button" class="btn btn-outline btn-sm flow-tab-btn" data-target="all">
-        <i class="fas fa-layer-group"></i> Show All
-      </button>
-    </div>
-
-    <!-- Clean 1-Click Step Navigation -->
-    <div class="rf-steps-grid no-print">
-      <button type="button" class="rf-step-card flow-tab-btn active" data-target="sec-applications">
-        <span class="rf-step-top"><span>Step 1</span><i class="fas fa-file-signature"></i></span>
-        <span class="rf-step-title">Applications (<?= count($apps) ?>)</span>
-        <span class="rf-step-sub">
-          <?php if ($isOwner): ?>
-            <?= $pendingAppsCount ?> awaiting decision
-          <?php else: ?>
-            <?= count($eligibleVisitedProps) > 0 ? count($eligibleVisitedProps) . ' visited & ready to apply' : 'Track status & replies' ?>
-          <?php endif; ?>
-        </span>
-      </button>
-
-      <button type="button" class="rf-step-card flow-tab-btn" data-target="sec-agreements">
-        <span class="rf-step-top"><span>Step 2</span><i class="fas fa-file-contract"></i></span>
-        <span class="rf-step-title">Agreements &amp; E-Sign (<?= count($currentAgreements) ?>)</span>
-        <span class="rf-step-sub"><?= count($pastAgreements) ?> past in history</span>
-      </button>
-
-      <button type="button" class="rf-step-card flow-tab-btn" data-target="sec-rent">
-        <span class="rf-step-top"><span>Step 3</span><i class="fas fa-rupee-sign"></i></span>
-        <span class="rf-step-title">Advance &amp; Rent (<?= count($payments) ?>)</span>
-        <span class="rf-step-sub">
-          <?= $dueCount > 0 ? $dueCount . ' due (' . format_inr($dueTotal) . ')' : 'All payments settled' ?>
-        </span>
-      </button>
-
-      <?php if ($isOwner): ?>
-        <button type="button" class="rf-step-card flow-tab-btn" data-target="sec-police">
-          <span class="rf-step-top"><span>Step 4</span><i class="fas fa-shield-alt"></i></span>
-          <span class="rf-step-title">Police Verification</span>
-          <span class="rf-step-sub"><?= count($policeAgreements) ?> agreement form(s)</span>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <button type="button" class="btn btn-outline btn-sm flow-tab-btn" data-target="all" style="background:rgba(255,255,255,0.14);color:#fff !important;border-color:rgba(255,255,255,0.3);">
+          <i class="fas fa-layer-group"></i> View All Sections
         </button>
-      <?php endif; ?>
+      </div>
     </div>
+
+    <!-- User-Friendly Horizontal Pill Tabs (Registration & Tenancy Flow) -->
+    <div class="rf-tabbar-shell no-print">
+      <div class="rf-tabbar" role="tablist">
+        <button type="button" class="rf-tab-pill flow-tab-btn active" data-target="sec-applications">
+          <i class="fas fa-file-signature"></i>
+          <span>1. Applications</span>
+          <span class="rf-tab-count"><?= count($apps) ?></span>
+        </button>
+
+        <button type="button" class="rf-tab-pill flow-tab-btn" data-target="sec-quality">
+          <i class="fas fa-clipboard-check"></i>
+          <span>2. Quality Check</span>
+          <?php if ($fqcPendingCount > 0): ?>
+            <span class="rf-tab-count" style="background:var(--coral);color:#fff;"><?= $fqcPendingCount ?> pending</span>
+          <?php else: ?>
+            <span class="rf-tab-count"><?= count($currentAgreements) ?></span>
+          <?php endif; ?>
+        </button>
+
+        <button type="button" class="rf-tab-pill flow-tab-btn" data-target="sec-agreements">
+          <i class="fas fa-file-contract"></i>
+          <span>3. Agreements &amp; E-Sign</span>
+          <span class="rf-tab-count"><?= count($currentAgreements) ?></span>
+        </button>
+
+        <button type="button" class="rf-tab-pill flow-tab-btn" data-target="sec-rent">
+          <i class="fas fa-rupee-sign"></i>
+          <span>4. Advance &amp; Rent</span>
+          <span class="rf-tab-count"><?= $dueCount > 0 ? $dueCount . ' due' : count($payments) ?></span>
+        </button>
+
+        <?php if ($isOwner): ?>
+          <button type="button" class="rf-tab-pill flow-tab-btn" data-target="sec-police">
+            <i class="fas fa-shield-alt"></i>
+            <span>5. Police Verification</span>
+            <span class="rf-tab-count"><?= count($policeAgreements) ?></span>
+          </button>
+        <?php endif; ?>
+      </div>
+    </div>
+
+    <!-- Contextual Next-Step Guidance Banner -->
+    <?php
+      $guideMsg = '';
+      $guideTab = '';
+      $guideBtn = '';
+      if ($isOwner && $pendingAppsCount > 0) {
+          $guideMsg = "You have <strong>{$pendingAppsCount}</strong> rental application(s) waiting for your review.";
+          $guideTab = 'sec-applications';
+          $guideBtn = 'Review Applications';
+      } elseif (!$isOwner && !empty($eligibleVisitedProps)) {
+          $cntV = count($eligibleVisitedProps);
+          $guideMsg = "You have <strong>{$cntV}</strong> recently visited property ready for a rental application.";
+          $guideTab = 'sec-applications';
+          $guideBtn = 'Apply Now';
+      } elseif ($fqcPendingCount > 0) {
+          $guideMsg = "Registration Quality Check is awaiting submission or confirmation for <strong>{$fqcPendingCount}</strong> agreement(s) before final signing.";
+          $guideTab = 'sec-quality';
+          $guideBtn = 'Open Quality Check';
+      } elseif ($dueCount > 0) {
+          $guideMsg = "<strong>{$dueCount}</strong> advance/rent payment(s) totaling <strong>" . format_inr($dueTotal) . "</strong> pending.";
+          $guideTab = 'sec-rent';
+          $guideBtn = 'Go to Payments';
+      }
+    ?>
+    <?php if ($guideMsg): ?>
+      <div class="rf-guide-strip no-print">
+        <div><i class="fas fa-compass" style="color:var(--coral);margin-right:6px;"></i> <?= $guideMsg ?></div>
+        <button type="button" class="btn btn-primary btn-sm flow-tab-btn" data-target="<?= e($guideTab) ?>"><?= e($guideBtn) ?> &rarr;</button>
+      </div>
+    <?php endif; ?>
 
     <!-- STEP 1: APPLICATIONS -->
     <section id="sec-applications" class="flow-section">
@@ -629,10 +714,57 @@ require_once ROOT_PATH . '/includes/header.php';
       <?php endif; ?>
     </section>
 
-    <!-- STEP 2: AGREEMENTS & E-SIGN -->
+    <!-- STEP 2: FINAL VISIT & QUALITY CHECK (Integrated Registration Verification) -->
+    <section id="sec-quality" class="flow-section">
+      <div class="rf-section-head">
+        <h3><i class="fas fa-clipboard-check" style="color:var(--primary);"></i> 2. Final Visit &amp; Quality Check</h3>
+        <span class="badge badge-primary">Required during tenancy registration</span>
+      </div>
+      <?php if (!$currentAgreements): ?>
+        <div class="card">
+          <p style="color:var(--text-muted);margin:0;">Final Visit &amp; Quality Check becomes available automatically once an application is approved and a rental agreement is generated.</p>
+        </div>
+      <?php else: ?>
+        <?php foreach ($currentAgreements as $ca):
+          $fq = $fqcByAgreement[(int)$ca['id']] ?? null;
+          $fqStatus = $fq['status'] ?? 'not_submitted';
+          $fqBadge = match ($fqStatus) {
+              'confirmed' => ['Confirmed & Locked', 'success', 'fa-lock'],
+              'pending_confirmation' => ['Awaiting Confirmation', 'warning', 'fa-hourglass-half'],
+              'revision_requested' => ['Revision Requested', 'danger', 'fa-exclamation-circle'],
+              default => ['Not Submitted Yet', 'secondary', 'fa-clipboard'],
+          };
+          $fqItems = $fq ? (json_decode($fq['items_json'], true) ?: []) : [];
+        ?>
+          <div class="rf-item-card <?= $fqStatus !== 'confirmed' ? 'is-active' : '' ?>">
+            <div class="rf-item-head">
+              <div>
+                <div class="rf-item-title">
+                  <span><?= e($ca['property_title']) ?></span>
+                  <span class="badge badge-<?= $fqBadge[1] ?>"><i class="fas <?= $fqBadge[2] ?>"></i> <?= $fqBadge[0] ?></span>
+                </div>
+                <div class="rf-item-meta">
+                  <span><strong>Agreement:</strong> <?= e($ca['agreement_code']) ?></span>
+                  <span><strong><?= $isOwner ? 'Tenant' : 'Owner' ?>:</strong> <?= e($isOwner ? $ca['tenant_name'] : $ca['owner_name']) ?></span>
+                  <?php if ($fq): ?>
+                    <span><strong>Submitted by:</strong> <?= e($fq['submitted_name']) ?> (<?= e($fq['visit_date']) ?>)</span>
+                    <span><strong>Items Logged:</strong> <?= count($fqItems) ?></span>
+                  <?php endif; ?>
+                </div>
+              </div>
+              <a href="<?= BASE_URL ?>/public/final_quality_check.php?agreement_id=<?= (int)$ca['id'] ?>&amp;portal=<?= e($portalParam) ?>" class="btn btn-<?= $fqStatus === 'confirmed' ? 'outline' : 'primary' ?> btn-sm">
+                <i class="fas fa-clipboard-check"></i> <?= $fqStatus === 'confirmed' ? 'View Locked Checklist' : 'Open / Confirm Checklist' ?> &rarr;
+              </a>
+            </div>
+          </div>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </section>
+
+    <!-- STEP 3: AGREEMENTS & E-SIGN -->
     <section id="sec-agreements" class="flow-section">
       <div class="rf-section-head">
-        <h3><i class="fas fa-file-contract" style="color:var(--primary);"></i> 2. Agreements &amp; E-Sign</h3>
+        <h3><i class="fas fa-file-contract" style="color:var(--primary);"></i> 3. Agreements &amp; E-Sign</h3>
         <div style="display:flex;gap:8px;">
           <span class="badge badge-success"><?= count($currentAgreements) ?> Active / New</span>
           <span class="badge badge-secondary"><?= count($pastAgreements) ?> History</span>
@@ -667,7 +799,7 @@ require_once ROOT_PATH . '/includes/header.php';
     <!-- STEP 3: ADVANCE & RENT -->
     <section id="sec-rent" class="flow-section">
       <div class="rf-section-head">
-        <h3><i class="fas fa-rupee-sign" style="color:var(--primary);"></i> 3. <?= $isOwner ? 'Advance & Rent Ledger' : 'Advance & Rent Payments' ?></h3>
+        <h3><i class="fas fa-rupee-sign" style="color:var(--primary);"></i> 4. <?= $isOwner ? 'Advance & Rent Ledger' : 'Advance & Rent Payments' ?></h3>
         <button onclick="window.print()" class="btn btn-outline btn-sm no-print"><i class="fas fa-print"></i> Print Statement</button>
       </div>
 
@@ -792,7 +924,7 @@ require_once ROOT_PATH . '/includes/header.php';
       <!-- STEP 4: POLICE VERIFICATION -->
       <section id="sec-police" class="flow-section">
         <div class="rf-section-head no-print">
-          <h3><i class="fas fa-shield-alt" style="color:var(--primary);"></i> 4. Kerala Police Tenant Form</h3>
+          <h3><i class="fas fa-shield-alt" style="color:var(--primary);"></i> 5. Kerala Police Tenant Form</h3>
           <?php if ($policeAgreements): ?>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
               <form method="GET" action="<?= BASE_URL ?>/public/rental_flow.php#sec-police" style="margin:0;">
@@ -877,7 +1009,7 @@ require_once ROOT_PATH . '/includes/header.php';
 <?php endif; ?>
 
 <script>
-const validSections = ['sec-applications', 'sec-agreements', 'sec-rent', 'sec-police'];
+const validSections = ['sec-applications', 'sec-quality', 'sec-agreements', 'sec-rent', 'sec-police'];
 
 function activateFlowTab(target) {
   document.querySelectorAll('.flow-tab-btn').forEach(b => {

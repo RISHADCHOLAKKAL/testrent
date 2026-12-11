@@ -53,7 +53,13 @@ require_once ROOT_PATH . '/includes/header.php';
 <div class="dash-layout">
   <?php require_once ROOT_PATH . '/includes/dashboard_sidebar.php'; ?>
   <main class="dash-main">
-    <h2 style="margin-top:0;">Property Visit Requests</h2>
+    <div class="page-banner">
+      <div>
+        <span class="badge" style="background:rgba(255,255,255,0.16);color:#fff;margin-bottom:8px;"><i class="fas fa-calendar-check"></i> Tour Requests</span>
+        <h2>Property Visit Requests</h2>
+        <p>Approve, reject, or mark scheduled property visits as completed.</p>
+      </div>
+    </div>
     <div class="card table-wrap">
       <table class="data-table">
         <thead><tr><th>Property</th><th>Visitor</th><th>Date &amp; Slot</th><th>Status</th><th>Actions</th></tr></thead>

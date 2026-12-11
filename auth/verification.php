@@ -85,9 +85,13 @@ require_once ROOT_PATH . '/includes/header.php';
 <div class="dash-layout">
   <?php require_once ROOT_PATH . '/includes/dashboard_sidebar.php'; ?>
   <main class="dash-main">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:20px;">
-      <h2 style="margin:0;">Identity &amp; Document Verification</h2>
-      <span class="badge badge-<?= $vStatus==='verified'?'success':($vStatus==='rejected'?'danger':($vStatus==='pending'?'warning':'secondary')) ?>">
+    <div class="page-banner">
+      <div>
+        <span class="badge" style="background:rgba(255,255,255,0.16);color:#fff;margin-bottom:8px;"><i class="fas fa-shield-alt"></i> Encrypted Document Vault</span>
+        <h2 style="margin:0;">Identity &amp; Document Verification</h2>
+        <p>Keep your government ID verified for instant owner trust badges and paperless rental agreements.</p>
+      </div>
+      <span class="badge badge-<?= $vStatus==='verified'?'success':($vStatus==='rejected'?'danger':($vStatus==='pending'?'warning':'secondary')) ?>" style="font-size:0.82rem;padding:8px 16px;">
         Status: <?= strtoupper(str_replace('_', ' ', e($vStatus))) ?>
       </span>
     </div>
