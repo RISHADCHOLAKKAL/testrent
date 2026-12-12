@@ -6,10 +6,10 @@
  */
 $flowStep = $flowStep ?? 1;
 $flowRole = $flowRole ?? 'tenant';
-$step1Url = BASE_URL . '/' . ($flowRole === 'owner' ? 'owner/applications.php' : 'tenant/applications.php');
+$step1Url = BASE_URL . '/public/rental_flow.php?portal=' . urlencode($flowRole) . '&tab=sec-applications#sec-applications';
 $step2Url = BASE_URL . '/public/final_quality_check.php?portal=' . urlencode($flowRole);
-$step3Url = BASE_URL . '/' . ($flowRole === 'owner' ? 'owner/agreements.php' : 'tenant/agreements.php');
-$step4Url = BASE_URL . '/' . ($flowRole === 'owner' ? 'owner/rent.php' : 'tenant/rent.php');
+$step3Url = BASE_URL . '/public/rental_flow.php?portal=' . urlencode($flowRole) . '&tab=sec-agreements#sec-agreements';
+$step4Url = BASE_URL . '/public/rental_flow.php?portal=' . urlencode($flowRole) . '&tab=sec-rent#sec-rent';
 $stepsList = [
     1 => ['label' => '1. Application', 'url' => $step1Url, 'icon' => 'fa-file-signature'],
     2 => ['label' => '2. Final Quality Check', 'url' => $step2Url, 'icon' => 'fa-clipboard-check'],
@@ -18,7 +18,7 @@ $stepsList = [
 ];
 ?>
 <div class="card no-print" style="padding:14px 18px;margin-bottom:20px;">
-  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+  <div class="rf-stepper" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
     <?php foreach ($stepsList as $num => $stInfo):
       $isDone = $num < $flowStep;
       $isCurr = $num === $flowStep;
@@ -29,7 +29,7 @@ $stepsList = [
         <span><?= e($stInfo['label']) ?></span>
       </a>
       <?php if ($num < 4): ?>
-        <span style="color:var(--text-muted);font-weight:800;">&rarr;</span>
+        <span class="rf-stepper-arrow" style="color:var(--text-muted);font-weight:800;">&rarr;</span>
       <?php endif; ?>
     <?php endforeach; ?>
   </div>

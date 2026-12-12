@@ -23,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             if ($visit['lifecycle_status'] === 'AVAILABLE') {
                 $pdo->prepare("UPDATE properties SET lifecycle_status = 'VISIT_SCHEDULED' WHERE id = ?")->execute([$visit['property_id']]);
-                $pdo->prepare("INSERT INTO property_status_history (property_id, old_status, new_status, changed_by, reason) VALUES (?, 'AVAILABLE', 'VISIT_SCHEDULED', ?, 'Visit approved')")->execute([$visit['property_id'], $uid]);
+                $pdo->prepare("INSERT INTO property_history_logs (property_id, event_type, actor_id, old_value, new_value, reason, effective_at) VALUES (?, 'status_change', ?, 'AVAILABLE', 'VISIT_SCHEDULED', 'Visit approved', NOW())")->execute([$visit['property_id'], $uid]);
             }
         }
         $pdo->prepare('UPDATE property_visits SET status = ?, owner_notes = ? WHERE id = ?')->execute([$status, trim($_POST['owner_notes'] ?? ''), $vid]);
@@ -32,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $rem->execute([$visit['property_id']]);
             if ((int)$rem->fetchColumn() === 0) {
                 $pdo->prepare("UPDATE properties SET lifecycle_status = 'AVAILABLE' WHERE id = ?")->execute([$visit['property_id']]);
-                $pdo->prepare("INSERT INTO property_status_history (property_id, old_status, new_status, changed_by, reason) VALUES (?, 'VISIT_SCHEDULED', 'AVAILABLE', ?, ?)")->execute([$visit['property_id'], $uid, 'Visit ' . $status]);
+                $pdo->prepare("INSERT INTO property_history_logs (property_id, event_type, actor_id, old_value, new_value, reason, effective_at) VALUES (?, 'status_change', ?, 'VISIT_SCHEDULED', 'AVAILABLE', ?, NOW())")->execute([$visit['property_id'], $uid, 'Visit ' . $status]);
             }
         }
         add_notification($pdo, (int)$visit['tenant_id'], 'visit', 'Visit ' . ucfirst($status), 'Your visit for ' . $visit['title'] . ' on ' . $visit['visit_date'] . ' was ' . $status, 'tenant/visits.php');
@@ -53,7 +53,13 @@ require_once ROOT_PATH . '/includes/header.php';
 <div class="dash-layout">
   <?php require_once ROOT_PATH . '/includes/dashboard_sidebar.php'; ?>
   <main class="dash-main">
-    <h2 style="margin-top:0;">Property Visit Requests</h2>
+    <div class="page-banner">
+      <div>
+        <span class="badge" style="background:rgba(255,255,255,0.16);color:#fff;margin-bottom:8px;"><i class="fas fa-calendar-check"></i> Tour Requests</span>
+        <h2>Property Visit Requests</h2>
+        <p>Approve, reject, or mark scheduled property visits as completed.</p>
+      </div>
+    </div>
     <div class="card table-wrap">
       <table class="data-table">
         <thead><tr><th>Property</th><th>Visitor</th><th>Date &amp; Slot</th><th>Status</th><th>Actions</th></tr></thead>

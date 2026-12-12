@@ -163,7 +163,7 @@ require_once ROOT_PATH . '/includes/header.php';
         <div class="sig-pad-wrap" style="max-width:440px;">
           <canvas id="sigCanvas" width="440" height="150"></canvas>
         </div>
-        <form method="POST" id="sigForm" style="margin-top:10px;display:flex;gap:8px;">
+        <form method="POST" id="sigForm" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
           <?= csrf_field() ?>
           <input type="hidden" name="action" value="save_signature">
           <input type="hidden" name="signature_data" id="sigDataInput">
@@ -187,7 +187,10 @@ if (canvas) {
   const getPos = (e) => {
     const r = canvas.getBoundingClientRect();
     const touch = e.touches ? e.touches[0] : e;
-    return { x: touch.clientX - r.left, y: touch.clientY - r.top };
+    return {
+      x: (touch.clientX - r.left) * (canvas.width / r.width),
+      y: (touch.clientY - r.top) * (canvas.height / r.height)
+    };
   };
   const start = (e) => { drawing = true; const p = getPos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); };
   const move = (e) => { if (!drawing) return; e.preventDefault(); const p = getPos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); };

@@ -31,10 +31,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
-        $pdo->prepare('UPDATE users SET full_name = ?, pan_number = ?, can_be_owner = ?, can_be_tenant = ? WHERE id = ?')
-            ->execute([$fullName, strtoupper(trim($_POST['pan_number'] ?? '')), $canOwner, $canTenant, $uid]);
-        $pdo->prepare('UPDATE user_profiles SET profile_photo = ?, district = ?, locality = ?, address = ?, pincode = ?, occupation = ?, bio = ? WHERE user_id = ?')
-            ->execute([$photoPath, $district, $locality, $address, $pincode, $occupation, $bio, $uid]);
+        $pdo->prepare('UPDATE users SET full_name = ?, pan_number = ?, can_be_owner = ?, can_be_tenant = ?, profile_photo = ?, district = ?, locality = ?, address = ?, pincode = ?, occupation = ?, bio = ? WHERE id = ?')
+            ->execute([$fullName, strtoupper(trim($_POST['pan_number'] ?? '')), $canOwner, $canTenant, $photoPath, $district, $locality, $address, $pincode, $occupation, $bio, $uid]);
         flash_set('success', 'Profile updated successfully.');
         redirect('auth/profile.php');
     }
@@ -75,15 +73,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$profile = $pdo->prepare('SELECT * FROM user_profiles WHERE user_id = ?');
-$profile->execute([$uid]);
-$prof = $profile->fetch() ?: [];
+$prof = $user;
 
 $sessions = $pdo->prepare('SELECT * FROM user_sessions WHERE user_id = ? AND is_revoked = 0 ORDER BY last_activity DESC LIMIT 10');
 $sessions->execute([$uid]);
 $activeSessions = $sessions->fetchAll();
 
-$logins = $pdo->prepare('SELECT * FROM login_history WHERE user_id = ? ORDER BY created_at DESC LIMIT 10');
+$logins = $pdo->prepare("SELECT *, action_or_status AS status FROM security_audit_logs WHERE actor_id = ? AND event_type = 'login' ORDER BY created_at DESC LIMIT 10");
 $logins->execute([$uid]);
 $loginHist = $logins->fetchAll();
 

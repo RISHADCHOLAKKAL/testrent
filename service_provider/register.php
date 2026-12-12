@@ -3,7 +3,7 @@ require_once __DIR__ . '/../config/config.php';
 if (is_logged_in()) redirect('index.php');
 
 $pdo = getDB();
-$cats = $pdo->query('SELECT name FROM service_categories WHERE is_active = 1 ORDER BY name ASC')->fetchAll(PDO::FETCH_COLUMN);
+$cats = $pdo->query("SELECT name FROM lookup_categories WHERE group_type = 'service_category' AND is_active = 1 ORDER BY name ASC")->fetchAll(PDO::FETCH_COLUMN);
 $errors = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -60,13 +60,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (empty($errors)) {
         $pdo->beginTransaction();
         try {
-            $pdo->prepare('INSERT INTO users (full_name, email, mobile, password_hash, role, can_be_owner, can_be_tenant, status, verification_status) VALUES (?, ?, ?, ?, "service_provider", 0, 0, "active", "pending")')
-                ->execute([$fullName, $email, $mobile, password_hash($password, PASSWORD_DEFAULT)]);
+            $pdo->prepare('INSERT INTO users (full_name, email, mobile, password_hash, role, can_be_owner, can_be_tenant, status, verification_status, profile_photo, district, locality, occupation) VALUES (?, ?, ?, ?, "service_provider", 0, 0, "active", "pending", ?, ?, ?, ?)')
+                ->execute([$fullName, $email, $mobile, password_hash($password, PASSWORD_DEFAULT), $photoPath, $district, $locality, $category]);
             $uid = (int)$pdo->lastInsertId();
-
-            $pdo->prepare('INSERT INTO user_profiles (user_id, profile_photo, district, locality, occupation) VALUES (?, ?, ?, ?, ?)')
-                ->execute([$uid, $photoPath, $district, $locality, $category]);
-            $pdo->prepare('INSERT INTO notification_preferences (user_id) VALUES (?)')->execute([$uid]);
 
             $pdo->prepare('INSERT INTO service_providers (user_id, name, email, category, district, locality, phone, profile_image, experience_years, qualification, document_path, rate_info, is_verified, approval_status, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, "pending", 1)')
                 ->execute([$uid, $fullName, $email, $category, $district, $locality, $mobile, $photoPath, $exp, $qual, $docPath, $rateInfo]);

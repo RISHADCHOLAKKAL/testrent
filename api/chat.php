@@ -29,10 +29,9 @@ try {
             ->execute([$convId, $uid]);
 
         $mStmt = $pdo->prepare('
-            SELECT m.*, u.full_name AS sender_name, up.profile_photo AS sender_photo
+            SELECT m.*, u.full_name AS sender_name, u.profile_photo AS sender_photo
             FROM messages m
             JOIN users u ON u.id = m.sender_id
-            LEFT JOIN user_profiles up ON up.user_id = u.id
             WHERE m.conversation_id = ?
             ORDER BY m.created_at ASC, m.id ASC
         ');

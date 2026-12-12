@@ -4,7 +4,7 @@ require_once ROOT_PATH . '/classes/MLClient.php';
 $pdo = getDB();
 $user = current_user();
 
-$amenitiesList = $pdo->query('SELECT * FROM amenities ORDER BY name ASC')->fetchAll();
+$amenitiesList = $pdo->query("SELECT * FROM lookup_categories WHERE group_type = 'amenity' AND is_active = 1 ORDER BY name ASC")->fetchAll();
 $results = [];
 $submitted = ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['recommend']));
 
@@ -92,8 +92,14 @@ $pageTitle = 'Smart Property Recommendation – Smart Home';
 require_once ROOT_PATH . '/includes/header.php';
 ?>
 <div class="container" style="margin-top:28px;">
-  <h1 style="margin-top:0;">Automatic Property Recommendation</h1>
-  <p style="color:var(--text-muted);">Tell us your budget and preferences — Smart Home scores every available property, estimates fair rent, and highlights best-value matches.</p>
+  <div class="page-banner">
+    <div>
+      <span class="badge" style="background:rgba(255,255,255,0.16);color:#fff;margin-bottom:8px;"><i class="fas fa-magic"></i> Smart Match Scoring</span>
+      <h1 style="font-size:1.85rem;">Automatic Property Recommendation</h1>
+      <p>Tell us your budget and preferences — Smart Home scores every available property, estimates fair rent, and highlights best-value matches.</p>
+    </div>
+    <a href="<?= BASE_URL ?>/public/calculators.php" class="btn btn-primary btn-sm"><i class="fas fa-calculator"></i> Fair Rent Calculator</a>
+  </div>
 
   <form method="GET" class="card" style="margin-bottom:26px;">
     <input type="hidden" name="recommend" value="1">

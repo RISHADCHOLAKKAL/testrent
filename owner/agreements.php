@@ -31,9 +31,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'confirm_move_out') {
             $pdo->beginTransaction();
             $pdo->prepare("UPDATE rental_agreements SET status = 'expired', move_out_date = CURDATE() WHERE id = ?")->execute([$agrId]);
-            $pdo->prepare("UPDATE tenants SET status = 'moved_out', move_out_date = CURDATE() WHERE agreement_id = ?")->execute([$agrId]);
             $pdo->prepare("UPDATE properties SET lifecycle_status = 'AVAILABLE', expected_vacancy_date = NULL WHERE id = ?")->execute([$agr['property_id']]);
-            $pdo->prepare("INSERT INTO property_status_history (property_id, old_status, new_status, changed_by, reason) VALUES (?, 'NOTICE_PERIOD', 'AVAILABLE', ?, 'Owner confirmed tenant move-out')")->execute([$agr['property_id'], $uid]);
+            $pdo->prepare("INSERT INTO property_history_logs (property_id, event_type, actor_id, old_value, new_value, reason, effective_at) VALUES (?, 'status_change', ?, 'NOTICE_PERIOD', 'AVAILABLE', 'Owner confirmed tenant move-out', NOW())")->execute([$agr['property_id'], $uid]);
             $pdo->commit();
             flash_set('success', 'Move-out confirmed. Property is now AVAILABLE again!');
         }

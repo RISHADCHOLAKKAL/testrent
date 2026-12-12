@@ -137,8 +137,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (abs($newRent - $oldRent) > 0.01) {
             $reason = trim($_POST['rent_change_reason'] ?? 'Owner updated rent');
-            $pdo->prepare('INSERT INTO rent_increase_history (property_id, old_rent, new_rent, reason, effective_date, changed_by) VALUES (?, ?, ?, ?, CURDATE(), ?)')
-                ->execute([$id, $oldRent, $newRent, $reason, $uid]);
+            $pdo->prepare("INSERT INTO property_history_logs (property_id, event_type, actor_id, old_value, new_value, reason, effective_at) VALUES (?, 'rent_change', ?, ?, ?, ?, NOW())")
+                ->execute([$id, $uid, (string)$oldRent, (string)$newRent, $reason]);
 
             if ($newRent < $oldRent) {
                 $favs = $pdo->prepare('SELECT user_id FROM favorites WHERE property_id = ?');

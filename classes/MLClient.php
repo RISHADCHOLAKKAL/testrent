@@ -6,6 +6,37 @@ declare(strict_types=1);
 
 class MLClient
 {
+    public static function post(string $endpoint, array $payload): ?array
+    {
+        $hostName = $_SERVER['HTTP_HOST'] ?? 'localhost';
+        $isLocal = str_contains($hostName, 'localhost') || str_contains($hostName, '127.0.0.1');
+        if (!$isLocal && str_contains(ML_API_URL, '127.0.0.1')) {
+            return null;
+        }
+
+        $url = rtrim(ML_API_URL, '/') . '/' . ltrim($endpoint, '/');
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POST           => true,
+            CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
+            CURLOPT_POSTFIELDS     => json_encode($payload),
+            CURLOPT_CONNECTTIMEOUT_MS => 300,
+            CURLOPT_TIMEOUT        => 2,
+        ]);
+        $resp = curl_exec($ch);
+        $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if ($resp !== false && $code >= 200 && $code < 300) {
+            $decoded = json_decode($resp, true);
+            if (is_array($decoded)) {
+                return $decoded;
+            }
+        }
+        return null;
+    }
+
     private static function predictViaPythonCli(array $features): ?array
     {
         if (!function_exists('proc_open')) {
@@ -160,7 +191,7 @@ class MLClient
         }
 
         try {
-            $log = $pdo->prepare('INSERT INTO rent_prediction_logs (property_id, user_id, input_json, predicted_rent, min_range, max_range, confidence, model_source) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+            $log = $pdo->prepare("INSERT INTO ml_logs (log_type, property_id, user_id, payload_json, predicted_value, min_range, max_range, confidence, model_source) VALUES ('rent_prediction', ?, ?, ?, ?, ?, ?, ?, ?)");
             $log->execute([
                 $propertyId,
                 $userId,

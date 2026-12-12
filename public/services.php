@@ -34,11 +34,13 @@ $pageTitle = 'Verified Local Service Directory – Smart Home';
 require_once ROOT_PATH . '/includes/header.php';
 ?>
 <div class="container" style="margin-top:28px;">
-  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
+  <div class="page-banner">
     <div>
-      <h1 style="margin:0;">Local Service Provider Directory</h1>
-      <p style="margin:4px 0 0;color:var(--text-muted);">Verified plumbers, electricians, movers, cleaners, and technicians across Kerala.</p>
+      <span class="badge" style="background:rgba(255,255,255,0.16);color:#fff;margin-bottom:8px;"><i class="fas fa-hard-hat"></i> Verified Local Trades</span>
+      <h1 style="font-size:1.85rem;">Local Service Provider Directory</h1>
+      <p>Verified plumbers, electricians, movers, cleaners, and technicians across Kerala.</p>
     </div>
+    <a href="<?= BASE_URL ?>/service_provider/register.php" class="btn btn-primary btn-sm"><i class="fas fa-user-plus"></i> Join as Service Pro</a>
   </div>
 
   <form method="GET" class="card" style="margin-bottom:22px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;">

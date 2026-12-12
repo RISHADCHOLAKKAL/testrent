@@ -131,7 +131,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $agr) {
 }
 
 $existingItems = $fqc ? (json_decode($fqc['items_json'], true) ?: []) : [];
-$activeMenu = 'quality_check';
+$activeMenu = 'rental_flow';
 $pageTitle = '2. Final Visit & Quality Check – Smart Home';
 require_once ROOT_PATH . '/includes/header.php';
 ?>
@@ -140,12 +140,13 @@ require_once ROOT_PATH . '/includes/header.php';
   <main class="dash-main">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
       <div>
+        <a href="<?= BASE_URL ?>/public/rental_flow.php?portal=<?= e($dashSection) ?>&amp;tab=sec-quality#sec-quality" style="font-size:0.82rem;font-weight:700;display:inline-flex;align-items:center;gap:5px;margin-bottom:4px;">&larr; Back to Applications &amp; Docs</a>
         <h2 style="margin:0;">2. Final Visit &amp; Quality / Items Check</h2>
         <p style="margin:4px 0 0;color:var(--text-muted);font-size:0.9rem;">Verify property condition &amp; items from both Owner and Tenant sides before signing the Agreement.</p>
       </div>
       <?php if ($allAgreements): ?>
         <form method="GET" style="margin:0;">
-          <select name="agreement_id" class="form-control" onchange="this.form.submit()" style="min-width:260px;">
+          <select name="agreement_id" class="form-control fqc-select" onchange="this.form.submit()" style="min-width:260px;">
             <?php foreach ($allAgreements as $agOpt): ?>
               <option value="<?= (int)$agOpt['id'] ?>" <?= (int)$agOpt['id']===$agrId?'selected':'' ?>>
                 <?= e($agOpt['agreement_code']) ?> – <?= e($agOpt['property_title']) ?> (<?= e($agOpt['fqc_status'] ?: 'Pending') ?>)

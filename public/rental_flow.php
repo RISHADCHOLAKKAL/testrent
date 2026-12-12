@@ -23,13 +23,20 @@ $dashSection = $isOwner ? 'owner' : 'tenant';
 $portalParam = $isOwner ? 'owner' : 'tenant';
 $autoMsgDefaultOn = get_system_setting($pdo, 'auto_message_on_property_taken', '1') === '1';
 
+$apps = [];
+$agreements = [];
+$activeAgreements = [];
+$payments = [];
+$policeAgreements = [];
+$selectedPv = null;
+$selectedPvId = 0;
+$eligibleVisitedProps = [];
+
 if ($isOwner) {
-    // 1. Owner Applications (pending/newest on top)
-    $appStmt = $pdo->prepare('SELECT ra.*, p.title AS property_title, p.monthly_rent, p.advance_amount, u.full_name AS tenant_name, u.email AS tenant_email FROM rental_applications ra JOIN properties p ON p.id = ra.property_id JOIN users u ON u.id = ra.tenant_id WHERE p.owner_id = ? ORDER BY ra.created_at DESC, ra.id DESC');
+    $appStmt = $pdo->prepare('SELECT ra.*, p.title AS property_title, p.monthly_rent, p.advance_amount, u.full_name AS tenant_name, u.email AS tenant_email FROM rental_applications ra JOIN properties p ON p.id = ra.property_id JOIN users u ON u.id = ra.tenant_id WHERE p.owner_id = ? ORDER BY FIELD(ra.status, "pending", "info_requested", "approved", "rejected"), ra.created_at DESC, ra.id DESC');
     $appStmt->execute([$uid]);
     $apps = $appStmt->fetchAll();
 
-    // 2. Owner Agreements (active/new on top, past expired/terminated below)
     $agrStmt = $pdo->prepare("SELECT ra.*, p.title AS property_title, u.full_name AS tenant_name FROM rental_agreements ra JOIN properties p ON p.id = ra.property_id JOIN users u ON u.id = ra.tenant_id WHERE ra.owner_id = ? ORDER BY FIELD(ra.status, 'active', 'notice_period', 'renewed', 'expired', 'terminated'), ra.created_at DESC, ra.id DESC");
     $agrStmt->execute([$uid]);
     $agreements = $agrStmt->fetchAll();
@@ -38,7 +45,6 @@ if ($isOwner) {
     $activeAgrStmt->execute([$uid]);
     $activeAgreements = $activeAgrStmt->fetchAll();
 
-    // 3. Owner Rent Ledger
     $payStmt = $pdo->prepare('
         SELECT rp.*, p.title AS property_title, u.full_name AS tenant_name,
                pr.id AS record_id, pr.transaction_ref, pr.payment_method, pr.status AS rec_status, pr.receipt_path
@@ -53,16 +59,14 @@ if ($isOwner) {
     $payStmt->execute([$uid]);
     $payments = $payStmt->fetchAll();
 
-    // 4. Owner Police Verification Data (active/new agreements first)
     $pvStmt = $pdo->prepare("
         SELECT ra.*, p.title AS property_title, p.full_address, p.district, p.locality, p.pincode,
                t.full_name AS tenant_name, t.mobile AS tenant_mobile, t.email AS tenant_email,
-               tp.address AS tenant_perm_address, tp.occupation AS tenant_occupation, tp.emergency_contact_name, tp.emergency_contact_phone,
+               t.address AS tenant_perm_address, t.occupation AS tenant_occupation, t.emergency_contact_name, t.emergency_contact_phone,
                app.id_document_path, app.family_or_roommate_details
         FROM rental_agreements ra
         JOIN properties p ON p.id = ra.property_id
         JOIN users t ON t.id = ra.tenant_id
-        LEFT JOIN user_profiles tp ON tp.user_id = t.id
         LEFT JOIN rental_applications app ON app.id = ra.application_id
         WHERE ra.owner_id = ?
         ORDER BY FIELD(ra.status, 'active', 'notice_period', 'renewed', 'expired', 'terminated'), ra.created_at DESC, ra.id DESC
@@ -70,7 +74,6 @@ if ($isOwner) {
     $pvStmt->execute([$uid]);
     $policeAgreements = $pvStmt->fetchAll();
     $selectedPvId = (int)($_GET['agreement_id'] ?? ($policeAgreements[0]['id'] ?? 0));
-    $selectedPv = null;
     foreach ($policeAgreements as $pvItem) {
         if ((int)$pvItem['id'] === $selectedPvId) {
             $selectedPv = $pvItem;
@@ -79,12 +82,10 @@ if ($isOwner) {
         }
     }
 } else {
-    // 1. Tenant Applications
     $appStmt = $pdo->prepare('SELECT ra.*, p.title AS property_title, p.monthly_rent, p.district FROM rental_applications ra JOIN properties p ON p.id = ra.property_id WHERE ra.tenant_id = ? ORDER BY ra.created_at DESC, ra.id DESC');
     $appStmt->execute([$uid]);
     $apps = $appStmt->fetchAll();
 
-    // Recently visited properties eligible to apply for
     $eligVisitsStmt = $pdo->prepare("
         SELECT pv.id AS visit_id, pv.property_id, pv.visit_date, pv.time_slot, pv.status AS visit_status,
                p.title AS property_title, p.district, p.locality, p.monthly_rent
@@ -116,12 +117,10 @@ if ($isOwner) {
     $eligVisitsStmt->execute([$uid]);
     $eligibleVisitedProps = $eligVisitsStmt->fetchAll();
 
-    // 2. Tenant Agreements (active/new on top, past expired/terminated below)
     $agrStmt = $pdo->prepare("SELECT ra.*, p.title AS property_title, u.full_name AS owner_name FROM rental_agreements ra JOIN properties p ON p.id = ra.property_id JOIN users u ON u.id = ra.owner_id WHERE ra.tenant_id = ? ORDER BY FIELD(ra.status, 'active', 'notice_period', 'renewed', 'expired', 'terminated'), ra.created_at DESC, ra.id DESC");
     $agrStmt->execute([$uid]);
     $agreements = $agrStmt->fetchAll();
 
-    // 3. Tenant Rent Ledger
     $payStmt = $pdo->prepare('SELECT rp.*, p.title AS property_title, pr.transaction_ref, pr.gateway_payment_id, pr.receipt_number, pr.status AS rec_status FROM rent_payments rp JOIN properties p ON p.id = rp.property_id LEFT JOIN payment_records pr ON pr.rent_payment_id = rp.id WHERE rp.tenant_id = ? ORDER BY FIELD(rp.billing_month, "ADVANCE") DESC, rp.due_date DESC, rp.id DESC');
     $payStmt->execute([$uid]);
     $payments = $payStmt->fetchAll();
@@ -134,6 +133,54 @@ foreach ($agreements as $agrRow) {
         $pastAgreements[] = $agrRow;
     } else {
         $currentAgreements[] = $agrRow;
+    }
+}
+
+$fqcByAgreement = [];
+$fqcPendingCount = 0;
+try {
+    $fqcStmt = $pdo->prepare('
+        SELECT fqc.*, u.full_name AS submitted_name
+        FROM final_quality_checks fqc
+        JOIN rental_agreements ra ON ra.id = fqc.agreement_id
+        JOIN users u ON u.id = fqc.submitted_by
+        WHERE ' . ($isOwner ? 'ra.owner_id = ?' : 'ra.tenant_id = ?')
+    );
+    $fqcStmt->execute([$uid]);
+    foreach ($fqcStmt->fetchAll() as $fr) {
+        $fqcByAgreement[(int)$fr['agreement_id']] = $fr;
+    }
+} catch (Throwable $e) {
+    $fqcByAgreement = [];
+}
+
+foreach ($currentAgreements as $ca) {
+    $fq = $fqcByAgreement[(int)$ca['id']] ?? null;
+    if (!$fq || $fq['status'] !== 'confirmed') {
+        $fqcPendingCount++;
+    }
+}
+
+$pendingAppsCount = 0;
+foreach ($apps as $ap) {
+    if (in_array($ap['status'], ['pending', 'info_requested'], true)) {
+        $pendingAppsCount++;
+    }
+}
+
+$paidTotal = 0.0;
+$dueTotal = 0.0;
+$dueCount = 0;
+$verifyPendingCount = 0;
+foreach ($payments as $pm) {
+    if ($pm['status'] === 'paid') {
+        $paidTotal += (float)$pm['amount'];
+    } else {
+        $dueTotal += (float)$pm['amount'];
+        $dueCount++;
+        if (($pm['rec_status'] ?? '') === 'submitted' || $pm['status'] === 'verification_pending') {
+            $verifyPendingCount++;
+        }
     }
 }
 
@@ -153,275 +200,592 @@ $renderAgreementCard = function (array $a, bool $isPast = false) use ($pdo, $isO
         $docRows = $docs->fetchAll();
     }
     ?>
-    <div class="card" style="margin-bottom:16px;<?= $isPast ? 'opacity:0.9;' : 'border-left:4px solid var(--primary);' ?>">
-      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+    <div class="rf-item-card <?= $isPast ? 'is-past' : 'is-active' ?>">
+      <div class="rf-item-head">
         <div>
-          <strong><?= e($a['agreement_code']) ?></strong> &bull; <?= e($a['property_title']) ?>
-          <?php if (!$isPast): ?><span class="badge badge-primary" style="margin-left:4px;">Current</span><?php endif; ?>
-          <div style="font-size:0.86rem;color:var(--text-muted);">
-            <?= $isOwner ? 'Tenant: ' . e($a['tenant_name']) : 'Owner: ' . e($a['owner_name']) ?>
-            | Rent: <?= format_inr($a['monthly_rent']) ?>
-            <?= !$isOwner ? ' | Advance: ' . format_inr($a['advance_amount']) : '' ?>
-            | <?= e($a['start_date']) ?> to <?= e($a['end_date']) ?>
+          <div class="rf-item-title">
+            <span><?= e($a['property_title']) ?></span>
+            <span class="badge badge-<?= $statusBadge ?>"><?= ucfirst(str_replace('_', ' ', e($a['status']))) ?></span>
           </div>
-          <div style="font-size:0.78rem;margin-top:4px;display:flex;gap:8px;flex-wrap:wrap;">
-            <span class="badge badge-<?= $ownerSigned ? 'success' : 'warning' ?>">Owner: <?= $ownerSigned ? 'Signed' : 'Pending' ?></span>
-            <span class="badge badge-<?= $tenantSigned ? 'success' : 'warning' ?>">Tenant: <?= $tenantSigned ? 'Signed' : 'Pending' ?></span>
+          <div class="rf-item-meta">
+            <span><strong>Code:</strong> <?= e($a['agreement_code']) ?></span>
+            <span><strong><?= $isOwner ? 'Tenant' : 'Owner' ?>:</strong> <?= e($isOwner ? $a['tenant_name'] : $a['owner_name']) ?></span>
+            <span><strong>Rent:</strong> <?= format_inr($a['monthly_rent']) ?>/mo</span>
+            <?php if (!$isOwner): ?>
+              <span><strong>Advance:</strong> <?= format_inr($a['advance_amount']) ?></span>
+            <?php endif; ?>
+            <span><strong>Term:</strong> <?= e($a['start_date']) ?> → <?= e($a['end_date']) ?></span>
           </div>
         </div>
-        <span class="badge badge-<?= $statusBadge ?>"><?= e($a['status']) ?></span>
+        <div class="rf-sign-pills">
+          <span class="badge badge-<?= $ownerSigned ? 'success' : 'warning' ?>">
+            <i class="fas fa-<?= $ownerSigned ? 'check' : 'clock' ?>"></i> Owner <?= $ownerSigned ? 'Signed' : 'Pending' ?>
+          </span>
+          <span class="badge badge-<?= $tenantSigned ? 'success' : 'warning' ?>">
+            <i class="fas fa-<?= $tenantSigned ? 'check' : 'clock' ?>"></i> Tenant <?= $tenantSigned ? 'Signed' : 'Pending' ?>
+          </span>
+        </div>
       </div>
 
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
-        <a href="<?= BASE_URL ?>/public/final_quality_check.php?agreement_id=<?= (int)$a['id'] ?>" class="btn btn-accent btn-sm">
-          <i class="fas fa-clipboard-check"></i> Final Visit &amp; Quality Check
-        </a>
+      <div class="rf-actions-row">
         <a href="<?= BASE_URL ?>/public/agreement_esign.php?id=<?= (int)$a['id'] ?>" class="btn btn-primary btn-sm">
-          <i class="fas fa-pen-nib"></i> <?= ($ownerSigned && $tenantSigned) || $isPast ? 'View Agreement PDF' : 'E-Sign & View PDF' ?>
+          <i class="fas fa-pen-nib"></i> <?= ($ownerSigned && $tenantSigned) || $isPast ? 'View Agreement PDF' : 'Sign Agreement' ?>
+        </a>
+        <a href="<?= BASE_URL ?>/public/final_quality_check.php?agreement_id=<?= (int)$a['id'] ?>&amp;portal=<?= e($portalParam) ?>" class="btn btn-outline btn-sm">
+          <i class="fas fa-clipboard-check"></i> Quality Check
         </a>
         <?php if ($isOwner): ?>
-          <a href="<?= BASE_URL ?>/public/rental_flow.php?portal=owner&amp;agreement_id=<?= (int)$a['id'] ?>#sec-police" class="btn btn-outline btn-sm">
+          <a href="<?= BASE_URL ?>/public/rental_flow.php?portal=owner&amp;agreement_id=<?= (int)$a['id'] ?>&amp;tab=sec-police#sec-police" class="btn btn-outline btn-sm">
             <i class="fas fa-shield-alt"></i> Police Form
           </a>
           <?php if (!$isPast): ?>
             <form method="POST" action="<?= BASE_URL ?>/owner/agreements.php" style="margin:0;">
               <?= csrf_field() ?>
-              <input type="hidden" name="return_to" value="public/rental_flow.php?portal=owner#sec-agreements">
+              <input type="hidden" name="return_to" value="public/rental_flow.php?portal=owner&amp;tab=sec-agreements#sec-agreements">
               <input type="hidden" name="action" value="renew">
               <input type="hidden" name="agreement_id" value="<?= (int)$a['id'] ?>">
-              <button type="submit" class="btn btn-outline btn-sm">Renew +11 Months</button>
+              <button type="submit" class="btn btn-outline btn-sm">Renew +11 Mo</button>
             </form>
             <?php if ($a['status'] === 'notice_period'): ?>
               <form method="POST" action="<?= BASE_URL ?>/owner/agreements.php" style="margin:0;">
                 <?= csrf_field() ?>
-                <input type="hidden" name="return_to" value="public/rental_flow.php?portal=owner#sec-agreements">
+                <input type="hidden" name="return_to" value="public/rental_flow.php?portal=owner&amp;tab=sec-agreements#sec-agreements">
                 <input type="hidden" name="action" value="confirm_move_out">
                 <input type="hidden" name="agreement_id" value="<?= (int)$a['id'] ?>">
-                <button type="submit" class="btn btn-success btn-sm">Confirm Move-Out &amp; Make Available</button>
+                <button type="submit" class="btn btn-success btn-sm">Confirm Move-Out</button>
               </form>
             <?php endif; ?>
           <?php endif; ?>
-        <?php elseif (!$isPast && $a['status'] === 'active'): ?>
-          <form method="POST" action="<?= BASE_URL ?>/tenant/agreements.php" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;width:100%;" onsubmit="return confirm('Submit move-out notice?');">
-            <?= csrf_field() ?>
-            <input type="hidden" name="return_to" value="public/rental_flow.php?portal=tenant#sec-agreements">
-            <input type="hidden" name="action" value="submit_notice">
-            <input type="hidden" name="agreement_id" value="<?= (int)$a['id'] ?>">
-            <label style="font-size:0.84rem;">Expected Move-Out:</label>
-            <input type="date" name="expected_move_out_date" class="form-control" style="width:auto;" value="<?= date('Y-m-d', strtotime('+' . (int)$a['notice_period_days'] . ' days')) ?>" required>
-            <input type="text" name="notice_reason" class="form-control" placeholder="Reason (optional)" style="width:200px;">
-            <button type="submit" class="btn btn-warning btn-sm">Submit Move-Out Notice</button>
-          </form>
         <?php endif; ?>
       </div>
 
-      <?php if ($isOwner && !$isPast): ?>
-        <form method="POST" action="<?= BASE_URL ?>/owner/agreements.php" enctype="multipart/form-data" style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <?= csrf_field() ?>
-          <input type="hidden" name="return_to" value="public/rental_flow.php?portal=owner&amp;tab=sec-rent#sec-rent">
-          <input type="hidden" name="action" value="upload_doc">
-          <input type="hidden" name="agreement_id" value="<?= (int)$a['id'] ?>">
-          <select name="document_type" class="form-control" style="width:auto;font-size:0.82rem;">
-            <option value="signed_agreement">Signed Agreement</option>
-            <option value="property_doc">Property Document</option>
-            <option value="other">Other</option>
-          </select>
-          <input type="text" name="doc_title" class="form-control" placeholder="Document Title" style="width:180px;font-size:0.82rem;" required>
-          <input type="file" name="doc_file" required style="font-size:0.82rem;">
-          <button type="submit" class="btn btn-primary btn-sm">Upload to Vault</button>
-        </form>
+      <?php if ($isOwner && (!$isPast || $docRows)): ?>
+        <div class="rf-subbox">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <strong style="font-size:0.84rem;"><i class="fas fa-folder-open" style="color:var(--primary);"></i> Document Vault</strong>
+            <?php if ($docRows): ?>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <?php foreach ($docRows as $d): ?>
+                  <a href="<?= BASE_URL . '/' . e($d['file_path']) ?>" target="_blank" class="rf-doc-chip">
+                    <i class="fas fa-file-pdf"></i> <?= e($d['title']) ?>
+                  </a>
+                <?php endforeach; ?>
+              </div>
+            <?php else: ?>
+              <span style="font-size:0.8rem;color:var(--text-muted);">No documents uploaded yet</span>
+            <?php endif; ?>
+          </div>
+          <?php if (!$isPast): ?>
+            <form method="POST" action="<?= BASE_URL ?>/owner/agreements.php" enctype="multipart/form-data" class="rf-inline-form" style="margin-top:10px;">
+              <?= csrf_field() ?>
+              <input type="hidden" name="return_to" value="public/rental_flow.php?portal=owner&amp;tab=sec-rent#sec-rent">
+              <input type="hidden" name="action" value="upload_doc">
+              <input type="hidden" name="agreement_id" value="<?= (int)$a['id'] ?>">
+              <select name="document_type" class="form-control rf-compact-input">
+                <option value="signed_agreement">Signed Agreement</option>
+                <option value="property_doc">Property Document</option>
+                <option value="other">Other</option>
+              </select>
+              <input type="text" name="doc_title" class="form-control rf-compact-input" placeholder="Document title" required>
+              <input type="file" name="doc_file" required style="font-size:0.8rem;">
+              <button type="submit" class="btn btn-primary btn-sm">Upload to Vault &rarr; Rent</button>
+            </form>
+          <?php endif; ?>
+        </div>
       <?php endif; ?>
 
-      <?php if ($docRows): ?>
-        <div style="margin-top:10px;font-size:0.84rem;">
-          <strong>Vault Documents:</strong>
-          <?php foreach ($docRows as $d): ?>
-            <a href="<?= BASE_URL . '/' . e($d['file_path']) ?>" target="_blank" style="margin-right:12px;"><i class="fas fa-file-pdf"></i> <?= e($d['title']) ?></a>
-          <?php endforeach; ?>
-        </div>
+      <?php if (!$isOwner && !$isPast && $a['status'] === 'active'): ?>
+        <details style="margin-top:12px;">
+          <summary style="cursor:pointer;font-size:0.84rem;color:var(--warning);font-weight:600;">Request Move-Out Notice</summary>
+          <form method="POST" action="<?= BASE_URL ?>/tenant/agreements.php" class="rf-inline-form" style="margin-top:10px;" onsubmit="return confirm('Submit move-out notice?');">
+            <?= csrf_field() ?>
+            <input type="hidden" name="return_to" value="public/rental_flow.php?portal=tenant&amp;tab=sec-agreements#sec-agreements">
+            <input type="hidden" name="action" value="submit_notice">
+            <input type="hidden" name="agreement_id" value="<?= (int)$a['id'] ?>">
+            <input type="date" name="expected_move_out_date" class="form-control rf-compact-input" value="<?= date('Y-m-d', strtotime('+' . (int)$a['notice_period_days'] . ' days')) ?>" required>
+            <input type="text" name="notice_reason" class="form-control rf-compact-input" placeholder="Reason (optional)">
+            <button type="submit" class="btn btn-warning btn-sm">Submit Notice</button>
+          </form>
+        </details>
       <?php endif; ?>
     </div>
     <?php
 };
 
-$latestApp = $apps[0] ?? null;
-$latestAgr = $agreements[0] ?? null;
-$bothSigned = $latestAgr && !empty($latestAgr['owner_signature_data']) && !empty($latestAgr['tenant_signature_data']);
-$flowStep = $bothSigned ? 3 : ($latestAgr ? 2 : 1);
-$flowRole = $dashSection;
 $activeMenu = 'rental_flow';
-$pageTitle = 'Applications & Documentation – Smart Home';
+$pageTitle = 'Applications & Docs – Smart Home';
 require_once ROOT_PATH . '/includes/header.php';
 ?>
+<style>
+.rf-tabbar-shell {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 6px;
+  box-shadow: var(--shadow-xs);
+  margin-bottom: 18px;
+  overflow-x: auto;
+}
+.rf-tabbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: max-content;
+}
+.rf-tab-pill {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 13px;
+  padding: 10px 16px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
+}
+.rf-tab-pill:hover {
+  background: var(--bg-soft);
+  color: var(--secondary);
+}
+.rf-tab-pill.active {
+  background: var(--primary);
+  color: #fff !important;
+  box-shadow: 0 6px 16px rgba(33, 78, 61, 0.22);
+}
+[data-theme="dark"] .rf-tab-pill.active {
+  background: var(--coral);
+}
+.rf-tab-count {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  background: var(--bg-soft);
+  color: var(--secondary);
+}
+.rf-tab-pill.active .rf-tab-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+.rf-guide-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: var(--primary-light);
+  border: 1px solid rgba(33, 78, 61, 0.16);
+  border-radius: 16px;
+  padding: 13px 18px;
+  margin-bottom: 22px;
+  font-size: 0.88rem;
+}
+[data-theme="dark"] .rf-guide-strip {
+  border-color: rgba(124, 196, 160, 0.22);
+}
+
+.rf-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.rf-section-head h3 { margin: 0; font-size: 1.12rem; }
+
+.rf-item-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 18px 20px;
+  margin-bottom: 14px;
+  box-shadow: var(--shadow);
+}
+.rf-item-card.is-active { border-left: 4px solid var(--primary); }
+.rf-item-card.is-past { opacity: 0.88; }
+.rf-item-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.rf-item-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 1rem;
+}
+.rf-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  margin-top: 6px;
+}
+.rf-sign-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.rf-actions-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 12px;
+}
+.rf-subbox {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+}
+.rf-inline-form {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.rf-compact-input {
+  width: auto;
+  min-width: 150px;
+  font-size: 0.82rem;
+  padding: 6px 10px;
+}
+.rf-doc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.rf-kpi-bar {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.rf-kpi-pill {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 9px 15px;
+  font-size: 0.86rem;
+}
+</style>
+
 <div class="dash-layout">
   <?php require_once ROOT_PATH . '/includes/dashboard_sidebar.php'; ?>
   <main class="dash-main">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;" class="no-print">
-      <h2 style="margin:0;">Applications, Agreements, Rent &amp; Documentation</h2>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="btn btn-primary btn-sm flow-tab-btn" data-target="all">All Sections</button>
-        <button type="button" class="btn btn-outline btn-sm flow-tab-btn" data-target="sec-applications">1. Applications (<?= count($apps) ?>)</button>
-        <button type="button" class="btn btn-outline btn-sm flow-tab-btn" data-target="sec-agreements">2. Agreements &amp; E-Sign (<?= count($agreements) ?>)</button>
-        <button type="button" class="btn btn-outline btn-sm flow-tab-btn" data-target="sec-rent">3. Advance &amp; Rent (<?= count($payments) ?>)</button>
+    <div class="page-banner no-print">
+      <div>
+        <span class="badge" style="background:rgba(255,255,255,0.16);color:#fff;margin-bottom:8px;"><i class="fas fa-folder-open"></i> <?= $isOwner ? 'Owner Registration &amp; Tenancy' : 'Tenant Onboarding Hub' ?></span>
+        <h2>Applications &amp; Docs</h2>
+        <p>
+          <?= $isOwner
+            ? 'Review applications, verify registration quality checks, sign agreements, collect rent, and print police forms.'
+            : 'Apply for visited homes, confirm final quality checks, e-sign agreements, and pay advance or monthly rent.' ?>
+        </p>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <button type="button" class="btn btn-outline btn-sm flow-tab-btn" data-target="all" style="background:rgba(255,255,255,0.14);color:#fff !important;border-color:rgba(255,255,255,0.3);">
+          <i class="fas fa-layer-group"></i> View All Sections
+        </button>
+      </div>
+    </div>
+
+    <!-- User-Friendly Horizontal Pill Tabs (Registration & Tenancy Flow) -->
+    <div class="rf-tabbar-shell no-print">
+      <div class="rf-tabbar" role="tablist">
+        <button type="button" class="rf-tab-pill flow-tab-btn active" data-target="sec-applications">
+          <i class="fas fa-file-signature"></i>
+          <span>1. Applications</span>
+          <span class="rf-tab-count"><?= count($apps) ?></span>
+        </button>
+
+        <button type="button" class="rf-tab-pill flow-tab-btn" data-target="sec-quality">
+          <i class="fas fa-clipboard-check"></i>
+          <span>2. Quality Check</span>
+          <?php if ($fqcPendingCount > 0): ?>
+            <span class="rf-tab-count" style="background:var(--coral);color:#fff;"><?= $fqcPendingCount ?> pending</span>
+          <?php else: ?>
+            <span class="rf-tab-count"><?= count($currentAgreements) ?></span>
+          <?php endif; ?>
+        </button>
+
+        <button type="button" class="rf-tab-pill flow-tab-btn" data-target="sec-agreements">
+          <i class="fas fa-file-contract"></i>
+          <span>3. Agreements &amp; E-Sign</span>
+          <span class="rf-tab-count"><?= count($currentAgreements) ?></span>
+        </button>
+
+        <button type="button" class="rf-tab-pill flow-tab-btn" data-target="sec-rent">
+          <i class="fas fa-rupee-sign"></i>
+          <span>4. Advance &amp; Rent</span>
+          <span class="rf-tab-count"><?= $dueCount > 0 ? $dueCount . ' due' : count($payments) ?></span>
+        </button>
+
         <?php if ($isOwner): ?>
-          <button type="button" class="btn btn-outline btn-sm flow-tab-btn" data-target="sec-police">4. Police Verification</button>
+          <button type="button" class="rf-tab-pill flow-tab-btn" data-target="sec-police">
+            <i class="fas fa-shield-alt"></i>
+            <span>5. Police Verification</span>
+            <span class="rf-tab-count"><?= count($policeAgreements) ?></span>
+          </button>
         <?php endif; ?>
       </div>
     </div>
 
-    <?php require ROOT_PATH . '/includes/rental_flow_stepper.php'; ?>
+    <!-- Contextual Next-Step Guidance Banner -->
+    <?php
+      $guideMsg = '';
+      $guideTab = '';
+      $guideBtn = '';
+      if ($isOwner && $pendingAppsCount > 0) {
+          $guideMsg = "You have <strong>{$pendingAppsCount}</strong> rental application(s) waiting for your review.";
+          $guideTab = 'sec-applications';
+          $guideBtn = 'Review Applications';
+      } elseif (!$isOwner && !empty($eligibleVisitedProps)) {
+          $cntV = count($eligibleVisitedProps);
+          $guideMsg = "You have <strong>{$cntV}</strong> recently visited property ready for a rental application.";
+          $guideTab = 'sec-applications';
+          $guideBtn = 'Apply Now';
+      } elseif ($fqcPendingCount > 0) {
+          $guideMsg = "Registration Quality Check is awaiting submission or confirmation for <strong>{$fqcPendingCount}</strong> agreement(s) before final signing.";
+          $guideTab = 'sec-quality';
+          $guideBtn = 'Open Quality Check';
+      } elseif ($dueCount > 0) {
+          $guideMsg = "<strong>{$dueCount}</strong> advance/rent payment(s) totaling <strong>" . format_inr($dueTotal) . "</strong> pending.";
+          $guideTab = 'sec-rent';
+          $guideBtn = 'Go to Payments';
+      }
+    ?>
+    <?php if ($guideMsg): ?>
+      <div class="rf-guide-strip no-print">
+        <div><i class="fas fa-compass" style="color:var(--coral);margin-right:6px;"></i> <?= $guideMsg ?></div>
+        <button type="button" class="btn btn-primary btn-sm flow-tab-btn" data-target="<?= e($guideTab) ?>"><?= e($guideBtn) ?> &rarr;</button>
+      </div>
+    <?php endif; ?>
 
-    <!-- SECTION 1: APPLICATIONS -->
-    <section id="sec-applications" class="flow-section" style="margin-bottom:28px;">
-      <h3 style="margin:0 0 12px;"><i class="fas fa-file-signature" style="color:var(--primary);"></i> 1. <?= $isOwner ? 'Rental Applications' : 'My Rental Applications' ?></h3>
-      <div class="card table-wrap">
-        <?php if ($isOwner): ?>
-          <table class="data-table">
-            <thead><tr><th>Property</th><th>Applicant</th><th>Employment / Income</th><th>Move-in</th><th>Status</th><th>Decision</th></tr></thead>
-            <tbody>
-              <?php if (!$apps): ?>
-                <tr><td colspan="6" style="color:var(--text-muted);">No rental applications received yet.</td></tr>
-              <?php else: ?>
-                <?php foreach ($apps as $a):
-                  $ts = TrustScore::calculate($pdo, (int)$a['tenant_id']);
-                ?>
-                  <tr>
-                    <td><?= e($a['property_title']) ?></td>
-                    <td>
-                      <strong><?= e($a['tenant_name']) ?></strong>
-                      <span class="badge badge-<?= e($ts['badge']) ?>" style="margin-left:4px;">Trust: <?= (int)$ts['score'] ?>/100</span>
-                      <br><small><?= (int)$a['occupants_count'] ?> occupant(s)</small>
-                    </td>
-                    <td>
-                      <?= e($a['employment_info']) ?><br><small><?= format_inr($a['monthly_income']) ?>/mo</small>
-                      <?php if (!empty($a['additional_info'])): ?>
-                        <div class="code-box-soft" style="margin-top:6px;padding:6px 8px;font-size:0.78rem;">
-                          <strong>Notes / Reply:</strong> <?= nl2br(e($a['additional_info'])) ?>
-                        </div>
-                      <?php endif; ?>
-                      <?php if (!empty($a['id_document_path']) || !empty($a['supporting_doc_path'])): ?>
-                        <div style="margin-top:4px;font-size:0.78rem;">
-                          <?php if (!empty($a['id_document_path'])): ?><a href="<?= BASE_URL . '/' . e($a['id_document_path']) ?>" target="_blank">ID Doc</a><?php endif; ?>
-                          <?php if (!empty($a['supporting_doc_path'])): ?> | <a href="<?= BASE_URL . '/' . e($a['supporting_doc_path']) ?>" target="_blank">Supporting Doc</a><?php endif; ?>
-                        </div>
-                      <?php endif; ?>
-                    </td>
-                    <td><?= e($a['expected_move_in_date']) ?></td>
-                    <td><span class="badge badge-info"><?= e($a['status']) ?></span></td>
-                    <td>
-                      <?php if (in_array($a['status'], ['pending', 'info_requested'], true)): ?>
-                        <form method="POST" action="<?= BASE_URL ?>/owner/applications.php" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                          <?= csrf_field() ?>
-                          <input type="hidden" name="return_to" value="public/rental_flow.php?portal=owner#sec-applications">
-                          <input type="hidden" name="auto_message_option_present" value="1">
-                          <input type="hidden" name="app_id" value="<?= (int)$a['id'] ?>">
-                          <input type="text" name="owner_remarks" class="form-control" placeholder="Remarks..." style="width:140px;font-size:0.8rem;">
-                          <button name="decision" value="approved" class="btn btn-success btn-sm">Approve</button>
-                          <button name="decision" value="info_requested" class="btn btn-warning btn-sm">Ask Info</button>
-                          <button name="decision" value="rejected" class="btn btn-danger btn-sm">Reject</button>
-                          <label style="font-size:0.76rem;color:var(--text-muted);display:flex;align-items:center;gap:4px;width:100%;">
-                            <input type="checkbox" name="auto_send_message" value="1" <?= $autoMsgDefaultOn ? 'checked' : '' ?>>
-                            Auto-send message to Owner &amp; Tenant when taken
-                          </label>
-                        </form>
-                      <?php else: ?>
-                        <small><?= e($a['owner_remarks'] ?: 'Processed') ?></small>
-                      <?php endif; ?>
-                    </td>
-                  </tr>
-                <?php endforeach; ?>
-              <?php endif; ?>
-            </tbody>
-          </table>
-        <?php else: ?>
-          <?php if (!empty($eligibleVisitedProps)): ?>
-            <div style="margin-bottom:16px;padding:12px 14px;border-radius:10px;background:var(--bg-soft);border:1px solid var(--border);">
-              <div style="font-weight:700;margin-bottom:8px;color:var(--primary);">
-                <i class="fas fa-lightbulb" style="color:var(--coral);"></i> Recently Visited Properties — Ready to Apply
-              </div>
-              <div style="display:grid;gap:8px;">
-                <?php foreach ($eligibleVisitedProps as $ev): ?>
-                  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:8px 10px;border-radius:8px;background:var(--surface);border:1px solid var(--border);">
-                    <div>
-                      <strong><?= e($ev['property_title']) ?></strong>
-                      <span class="badge badge-<?= $ev['visit_status'] === 'completed' ? 'success' : 'info' ?>" style="margin-left:6px;">Visit <?= e($ev['visit_status']) ?></span>
-                      <div style="font-size:0.82rem;color:var(--text-muted);">
-                        <?= e($ev['locality']) ?>, <?= e($ev['district']) ?> &bull; <?= format_inr($ev['monthly_rent']) ?>/mo &bull; Visited: <?= e($ev['visit_date']) ?> (<?= e($ev['time_slot']) ?>)
-                      </div>
-                    </div>
-                    <a href="<?= BASE_URL ?>/tenant/apply.php?property_id=<?= (int)$ev['property_id'] ?>&amp;visit_id=<?= (int)$ev['visit_id'] ?>" class="btn btn-primary btn-sm">
-                      <i class="fas fa-file-signature"></i> Apply for Rental
-                    </a>
+    <!-- STEP 1: APPLICATIONS -->
+    <section id="sec-applications" class="flow-section">
+      <div class="rf-section-head">
+        <h3><i class="fas fa-file-signature" style="color:var(--primary);"></i> 1. <?= $isOwner ? 'Rental Applications' : 'My Applications' ?></h3>
+      </div>
+
+      <?php if (!$isOwner && !empty($eligibleVisitedProps)): ?>
+        <div class="rf-item-card" style="border-left:4px solid var(--coral);background:var(--bg-soft);">
+          <div style="font-weight:700;margin-bottom:10px;">
+            <i class="fas fa-lightbulb" style="color:var(--coral);"></i> Ready to Apply (Recently Visited Properties)
+          </div>
+          <div style="display:grid;gap:10px;">
+            <?php foreach ($eligibleVisitedProps as $ev): ?>
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--border);">
+                <div>
+                  <strong><?= e($ev['property_title']) ?></strong>
+                  <span class="badge badge-<?= $ev['visit_status'] === 'completed' ? 'success' : 'info' ?>" style="margin-left:6px;">Visit <?= e($ev['visit_status']) ?></span>
+                  <div style="font-size:0.82rem;color:var(--text-muted);margin-top:2px;">
+                    <?= e($ev['locality']) ?>, <?= e($ev['district']) ?> &bull; <?= format_inr($ev['monthly_rent']) ?>/mo &bull; Visited <?= e($ev['visit_date']) ?> (<?= e($ev['time_slot']) ?>)
                   </div>
-                <?php endforeach; ?>
+                </div>
+                <a href="<?= BASE_URL ?>/tenant/apply.php?property_id=<?= (int)$ev['property_id'] ?>&amp;visit_id=<?= (int)$ev['visit_id'] ?>" class="btn btn-primary btn-sm">
+                  <i class="fas fa-file-signature"></i> Apply Now
+                </a>
+              </div>
+            <?php endforeach; ?>
+          </div>
+        </div>
+      <?php endif; ?>
+
+      <?php if (!$apps): ?>
+        <div class="card"><p style="color:var(--text-muted);margin:0;"><?= $isOwner ? 'No rental applications received yet.' : 'You have not submitted any rental applications yet.' ?></p></div>
+      <?php elseif ($isOwner): ?>
+        <?php foreach ($apps as $a):
+          $ts = TrustScore::calculate($pdo, (int)$a['tenant_id']);
+          $appBadge = match ($a['status']) {
+              'approved' => 'success',
+              'rejected' => 'danger',
+              'info_requested' => 'warning',
+              default => 'info',
+          };
+        ?>
+          <div class="rf-item-card <?= in_array($a['status'], ['pending', 'info_requested'], true) ? 'is-active' : '' ?>">
+            <div class="rf-item-head">
+              <div>
+                <div class="rf-item-title">
+                  <span><?= e($a['tenant_name']) ?></span>
+                  <span class="badge badge-<?= e($ts['badge']) ?>">Trust <?= (int)$ts['score'] ?>/100</span>
+                  <span class="badge badge-<?= $appBadge ?>"><?= ucfirst(str_replace('_', ' ', e($a['status']))) ?></span>
+                </div>
+                <div class="rf-item-meta">
+                  <span><strong>Property:</strong> <?= e($a['property_title']) ?></span>
+                  <span><strong>Job:</strong> <?= e($a['employment_info']) ?></span>
+                  <span><strong>Income:</strong> <?= format_inr($a['monthly_income']) ?>/mo</span>
+                  <span><strong>Move-in:</strong> <?= e($a['expected_move_in_date']) ?></span>
+                  <span><strong>Occupants:</strong> <?= (int)$a['occupants_count'] ?></span>
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <?php if (!empty($a['id_document_path'])): ?>
+                  <a href="<?= BASE_URL . '/' . e($a['id_document_path']) ?>" target="_blank" class="rf-doc-chip"><i class="fas fa-id-card"></i> ID Doc</a>
+                <?php endif; ?>
+                <?php if (!empty($a['supporting_doc_path'])): ?>
+                  <a href="<?= BASE_URL . '/' . e($a['supporting_doc_path']) ?>" target="_blank" class="rf-doc-chip"><i class="fas fa-file-alt"></i> Supporting Doc</a>
+                <?php endif; ?>
               </div>
             </div>
-          <?php endif; ?>
-          <table class="data-table">
-            <thead><tr><th>Property</th><th>Rent</th><th>Move-in Date</th><th>Status</th><th>Owner Remarks</th></tr></thead>
-            <tbody>
-              <?php if (!$apps): ?>
-                <tr><td colspan="5" style="color:var(--text-muted);">No rental applications submitted yet.</td></tr>
-              <?php else: ?>
-                <?php foreach ($apps as $a): ?>
-                  <tr>
-                    <td><a href="<?= BASE_URL ?>/public/property_details.php?id=<?= (int)$a['property_id'] ?>"><?= e($a['property_title']) ?></a></td>
-                    <td><?= format_inr($a['monthly_rent']) ?></td>
-                    <td><?= e($a['expected_move_in_date']) ?></td>
-                    <td><span class="badge badge-<?= $a['status']==='approved'?'success':($a['status']==='rejected'?'danger':'info') ?>"><?= e($a['status']) ?></span></td>
-                    <td>
-                      <?= e($a['owner_remarks'] ?: '-') ?>
-                      <?php if ($a['status'] === 'info_requested'): ?>
-                        <form method="POST" action="<?= BASE_URL ?>/tenant/applications.php" enctype="multipart/form-data" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                          <?= csrf_field() ?>
-                          <input type="hidden" name="return_to" value="public/rental_flow.php?portal=tenant#sec-applications">
-                          <input type="hidden" name="action" value="reply_info">
-                          <input type="hidden" name="app_id" value="<?= (int)$a['id'] ?>">
-                          <input type="text" name="tenant_reply" class="form-control" placeholder="Reply to owner..." style="width:180px;font-size:0.8rem;" required>
-                          <input type="file" name="supporting_doc" accept=".pdf,.jpg,.jpeg,.png" style="width:140px;font-size:0.75rem;">
-                          <button type="submit" class="btn btn-primary btn-sm">Send Reply</button>
-                        </form>
-                      <?php endif; ?>
-                    </td>
-                  </tr>
-                <?php endforeach; ?>
-              <?php endif; ?>
-            </tbody>
-          </table>
-        <?php endif; ?>
-      </div>
+
+            <?php if (!empty($a['additional_info'])): ?>
+              <div class="rf-subbox" style="font-size:0.84rem;">
+                <strong>Notes / Tenant Reply:</strong> <?= nl2br(e($a['additional_info'])) ?>
+              </div>
+            <?php endif; ?>
+
+            <?php if (in_array($a['status'], ['pending', 'info_requested'], true)): ?>
+              <form method="POST" action="<?= BASE_URL ?>/owner/applications.php" class="rf-inline-form" style="margin-top:12px;">
+                <?= csrf_field() ?>
+                <input type="hidden" name="return_to" value="public/rental_flow.php?portal=owner&amp;tab=sec-applications#sec-applications">
+                <input type="hidden" name="auto_message_option_present" value="1">
+                <input type="hidden" name="app_id" value="<?= (int)$a['id'] ?>">
+                <input type="text" name="owner_remarks" class="form-control rf-compact-input" placeholder="Remarks (optional)" style="flex:1;min-width:180px;">
+                <button name="decision" value="approved" class="btn btn-success btn-sm">Approve</button>
+                <button name="decision" value="info_requested" class="btn btn-warning btn-sm">Ask Info</button>
+                <button name="decision" value="rejected" class="btn btn-danger btn-sm">Reject</button>
+                <label style="font-size:0.78rem;color:var(--text-muted);display:flex;align-items:center;gap:5px;width:100%;">
+                  <input type="checkbox" name="auto_send_message" value="1" <?= $autoMsgDefaultOn ? 'checked' : '' ?>>
+                  Auto-send message to Owner &amp; Tenant when property is taken
+                </label>
+              </form>
+            <?php elseif (!empty($a['owner_remarks'])): ?>
+              <div style="margin-top:8px;font-size:0.82rem;color:var(--text-muted);"><strong>Remarks:</strong> <?= e($a['owner_remarks']) ?></div>
+            <?php endif; ?>
+          </div>
+        <?php endforeach; ?>
+      <?php else: ?>
+        <?php foreach ($apps as $a):
+          $appBadge = match ($a['status']) {
+              'approved' => 'success',
+              'rejected' => 'danger',
+              'info_requested' => 'warning',
+              default => 'info',
+          };
+        ?>
+          <div class="rf-item-card">
+            <div class="rf-item-head">
+              <div>
+                <div class="rf-item-title">
+                  <a href="<?= BASE_URL ?>/public/property_details.php?id=<?= (int)$a['property_id'] ?>"><?= e($a['property_title']) ?></a>
+                  <span class="badge badge-<?= $appBadge ?>"><?= ucfirst(str_replace('_', ' ', e($a['status']))) ?></span>
+                </div>
+                <div class="rf-item-meta">
+                  <span><strong>Rent:</strong> <?= format_inr($a['monthly_rent']) ?>/mo</span>
+                  <span><strong>District:</strong> <?= e($a['district']) ?></span>
+                  <span><strong>Move-in:</strong> <?= e($a['expected_move_in_date']) ?></span>
+                </div>
+              </div>
+            </div>
+            <?php if (!empty($a['owner_remarks'])): ?>
+              <div class="rf-subbox" style="font-size:0.84rem;">
+                <strong>Owner Remarks:</strong> <?= e($a['owner_remarks']) ?>
+              </div>
+            <?php endif; ?>
+            <?php if ($a['status'] === 'info_requested'): ?>
+              <form method="POST" action="<?= BASE_URL ?>/tenant/applications.php" enctype="multipart/form-data" class="rf-inline-form" style="margin-top:12px;">
+                <?= csrf_field() ?>
+                <input type="hidden" name="return_to" value="public/rental_flow.php?portal=tenant&amp;tab=sec-applications#sec-applications">
+                <input type="hidden" name="action" value="reply_info">
+                <input type="hidden" name="app_id" value="<?= (int)$a['id'] ?>">
+                <input type="text" name="tenant_reply" class="form-control rf-compact-input" placeholder="Reply to owner..." style="flex:1;" required>
+                <input type="file" name="supporting_doc" accept=".pdf,.jpg,.jpeg,.png" style="font-size:0.8rem;">
+                <button type="submit" class="btn btn-primary btn-sm">Send Reply</button>
+              </form>
+            <?php endif; ?>
+          </div>
+        <?php endforeach; ?>
+      <?php endif; ?>
     </section>
 
-    <!-- SECTION 2: AGREEMENTS & E-SIGN -->
-    <section id="sec-agreements" class="flow-section" style="margin-bottom:28px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
-        <h3 style="margin:0;"><i class="fas fa-file-contract" style="color:var(--primary);"></i> 2. Rental Agreements, E-Sign &amp; Document Vault</h3>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <!-- STEP 2: FINAL VISIT & QUALITY CHECK (Integrated Registration Verification) -->
+    <section id="sec-quality" class="flow-section">
+      <div class="rf-section-head">
+        <h3><i class="fas fa-clipboard-check" style="color:var(--primary);"></i> 2. Final Visit &amp; Quality Check</h3>
+        <span class="badge badge-primary">Required during tenancy registration</span>
+      </div>
+      <?php if (!$currentAgreements): ?>
+        <div class="card">
+          <p style="color:var(--text-muted);margin:0;">Final Visit &amp; Quality Check becomes available automatically once an application is approved and a rental agreement is generated.</p>
+        </div>
+      <?php else: ?>
+        <?php foreach ($currentAgreements as $ca):
+          $fq = $fqcByAgreement[(int)$ca['id']] ?? null;
+          $fqStatus = $fq['status'] ?? 'not_submitted';
+          $fqBadge = match ($fqStatus) {
+              'confirmed' => ['Confirmed & Locked', 'success', 'fa-lock'],
+              'pending_confirmation' => ['Awaiting Confirmation', 'warning', 'fa-hourglass-half'],
+              'revision_requested' => ['Revision Requested', 'danger', 'fa-exclamation-circle'],
+              default => ['Not Submitted Yet', 'secondary', 'fa-clipboard'],
+          };
+          $fqItems = $fq ? (json_decode($fq['items_json'], true) ?: []) : [];
+        ?>
+          <div class="rf-item-card <?= $fqStatus !== 'confirmed' ? 'is-active' : '' ?>">
+            <div class="rf-item-head">
+              <div>
+                <div class="rf-item-title">
+                  <span><?= e($ca['property_title']) ?></span>
+                  <span class="badge badge-<?= $fqBadge[1] ?>"><i class="fas <?= $fqBadge[2] ?>"></i> <?= $fqBadge[0] ?></span>
+                </div>
+                <div class="rf-item-meta">
+                  <span><strong>Agreement:</strong> <?= e($ca['agreement_code']) ?></span>
+                  <span><strong><?= $isOwner ? 'Tenant' : 'Owner' ?>:</strong> <?= e($isOwner ? $ca['tenant_name'] : $ca['owner_name']) ?></span>
+                  <?php if ($fq): ?>
+                    <span><strong>Submitted by:</strong> <?= e($fq['submitted_name']) ?> (<?= e($fq['visit_date']) ?>)</span>
+                    <span><strong>Items Logged:</strong> <?= count($fqItems) ?></span>
+                  <?php endif; ?>
+                </div>
+              </div>
+              <a href="<?= BASE_URL ?>/public/final_quality_check.php?agreement_id=<?= (int)$ca['id'] ?>&amp;portal=<?= e($portalParam) ?>" class="btn btn-<?= $fqStatus === 'confirmed' ? 'outline' : 'primary' ?> btn-sm">
+                <i class="fas fa-clipboard-check"></i> <?= $fqStatus === 'confirmed' ? 'View Locked Checklist' : 'Open / Confirm Checklist' ?> &rarr;
+              </a>
+            </div>
+          </div>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </section>
+
+    <!-- STEP 3: AGREEMENTS & E-SIGN -->
+    <section id="sec-agreements" class="flow-section">
+      <div class="rf-section-head">
+        <h3><i class="fas fa-file-contract" style="color:var(--primary);"></i> 3. Agreements &amp; E-Sign</h3>
+        <div style="display:flex;gap:8px;">
           <span class="badge badge-success"><?= count($currentAgreements) ?> Active / New</span>
-          <span class="badge badge-secondary"><?= count($pastAgreements) ?> Past History</span>
+          <span class="badge badge-secondary"><?= count($pastAgreements) ?> History</span>
         </div>
       </div>
 
       <?php if (!$agreements): ?>
-        <div class="card"><p style="color:var(--text-muted);margin:0;">Agreement is automatically generated once an application is approved.</p></div>
+        <div class="card"><p style="color:var(--text-muted);margin:0;">Agreements appear automatically once an application is approved.</p></div>
       <?php else: ?>
-        <?php if ($isOwner): ?>
-          <p style="color:var(--text-muted);font-size:0.86rem;margin-top:0;">Note: Generated agreement records are for structured tracking and do not constitute legally executed e-signatures unless a valid signing mechanism is used.</p>
-        <?php endif; ?>
-
         <?php if ($currentAgreements): ?>
           <?php foreach ($currentAgreements as $a) { $renderAgreementCard($a, false); } ?>
         <?php else: ?>
           <div class="card" style="margin-bottom:14px;">
-            <p style="color:var(--text-muted);margin:0;">No active or new agreements right now. Approve an application above to generate a new agreement, or check Past Agreements History below.</p>
+            <p style="color:var(--text-muted);margin:0;">No active agreements right now. Check Past Agreements History below.</p>
           </div>
         <?php endif; ?>
 
         <?php if ($pastAgreements): ?>
-          <details class="card" style="margin-top:14px;" <?= !$currentAgreements ? 'open' : '' ?>>
+          <details class="card" style="margin-top:12px;" <?= !$currentAgreements ? 'open' : '' ?>>
             <summary style="cursor:pointer;font-weight:700;display:flex;align-items:center;justify-content:space-between;list-style:none;">
               <span><i class="fas fa-history" style="color:var(--text-muted);"></i> Past Agreements History (<?= count($pastAgreements) ?>)</span>
-              <span style="font-size:0.82rem;color:var(--text-muted);">Click to expand / collapse</span>
+              <span style="font-size:0.82rem;color:var(--text-muted);">Show / Hide</span>
             </summary>
             <div style="margin-top:14px;">
               <?php foreach ($pastAgreements as $a) { $renderAgreementCard($a, true); } ?>
@@ -431,36 +795,39 @@ require_once ROOT_PATH . '/includes/header.php';
       <?php endif; ?>
     </section>
 
-    <!-- SECTION 3: ADVANCE & MONTHLY RENT -->
-    <section id="sec-rent" class="flow-section" style="margin-bottom:28px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-        <h3 style="margin:0;"><i class="fas fa-rupee-sign" style="color:var(--primary);"></i> 3. <?= $isOwner ? 'Advance & Monthly Rent Ledger' : 'Advance & Monthly Rent Payments' ?></h3>
+    <!-- STEP 3: ADVANCE & RENT -->
+    <section id="sec-rent" class="flow-section">
+      <div class="rf-section-head">
+        <h3><i class="fas fa-rupee-sign" style="color:var(--primary);"></i> 4. <?= $isOwner ? 'Advance & Rent Ledger' : 'Advance & Rent Payments' ?></h3>
         <button onclick="window.print()" class="btn btn-outline btn-sm no-print"><i class="fas fa-print"></i> Print Statement</button>
       </div>
 
+      <div class="rf-kpi-bar no-print">
+        <div class="rf-kpi-pill"><strong>Paid:</strong> <span style="color:var(--success);font-weight:700;"><?= format_inr($paidTotal) ?></span></div>
+        <div class="rf-kpi-pill"><strong>Due / Pending:</strong> <span style="color:var(--<?= $dueTotal > 0 ? 'warning' : 'text-muted' ?>);font-weight:700;"><?= format_inr($dueTotal) ?></span></div>
+        <?php if ($verifyPendingCount > 0): ?>
+          <div class="rf-kpi-pill"><span class="badge badge-warning"><?= $verifyPendingCount ?> Awaiting Verification</span></div>
+        <?php endif; ?>
+      </div>
+
       <?php if ($isOwner && !empty($activeAgreements)): ?>
-        <form method="POST" action="<?= BASE_URL ?>/owner/rent.php" class="card no-print" style="margin-bottom:16px;display:flex;gap:10px;align-items:end;flex-wrap:wrap;">
+        <form method="POST" action="<?= BASE_URL ?>/owner/rent.php" class="card no-print rf-inline-form" style="margin-bottom:16px;">
           <?= csrf_field() ?>
-          <input type="hidden" name="return_to" value="public/rental_flow.php?portal=owner#sec-rent">
+          <input type="hidden" name="return_to" value="public/rental_flow.php?portal=owner&amp;tab=sec-rent#sec-rent">
           <input type="hidden" name="action" value="generate_rent">
-          <div>
-            <label class="form-label">Agreement</label>
-            <select name="agreement_id" class="form-control">
-              <?php foreach ($activeAgreements as $ag): ?><option value="<?= (int)$ag['id'] ?>"><?= e($ag['agreement_code']) ?> – <?= e($ag['property_title']) ?></option><?php endforeach; ?>
-            </select>
-          </div>
-          <div>
-            <label class="form-label">Billing Month</label>
-            <input type="month" name="billing_month" class="form-control" value="<?= date('Y-m') ?>" required>
-          </div>
-          <button type="submit" class="btn btn-primary">Generate Monthly Rent</button>
+          <strong style="font-size:0.88rem;">Generate Rent:</strong>
+          <select name="agreement_id" class="form-control rf-compact-input">
+            <?php foreach ($activeAgreements as $ag): ?><option value="<?= (int)$ag['id'] ?>"><?= e($ag['agreement_code']) ?> – <?= e($ag['property_title']) ?></option><?php endforeach; ?>
+          </select>
+          <input type="month" name="billing_month" class="form-control rf-compact-input" value="<?= date('Y-m') ?>" required>
+          <button type="submit" class="btn btn-primary btn-sm">Generate Invoice</button>
         </form>
       <?php endif; ?>
 
       <div class="card table-wrap">
         <?php if ($isOwner): ?>
           <table class="data-table">
-            <thead><tr><th>Month</th><th>Property / Tenant</th><th>Amount</th><th>Due Date</th><th>Status</th><th>Payment Ref &amp; Verification</th></tr></thead>
+            <thead><tr><th>Type / Month</th><th>Property &amp; Tenant</th><th>Amount</th><th>Due Date</th><th>Status</th><th>Action</th></tr></thead>
             <tbody>
               <?php if (!$payments): ?>
                 <tr><td colspan="6" style="color:var(--text-muted);">No rent or advance entries yet.</td></tr>
@@ -468,26 +835,21 @@ require_once ROOT_PATH . '/includes/header.php';
                 <?php foreach ($payments as $r): ?>
                   <tr>
                     <td>
-                      <?php if ($r['billing_month'] === 'ADVANCE'): ?>
-                        <span class="badge badge-coral">Advance Payment</span>
-                      <?php else: ?>
-                        <strong>Rent: <?= e($r['billing_month']) ?></strong>
-                      <?php endif; ?>
+                      <?= $r['billing_month'] === 'ADVANCE' ? '<span class="badge badge-coral">Advance Deposit</span>' : '<strong>' . e($r['billing_month']) . '</strong>' ?>
                     </td>
-                    <td><?= e($r['property_title']) ?><br><small><?= e($r['tenant_name']) ?></small></td>
-                    <td><?= format_inr($r['amount']) ?></td>
+                    <td><?= e($r['property_title']) ?><br><small style="color:var(--text-muted);"><?= e($r['tenant_name']) ?></small></td>
+                    <td><strong><?= format_inr($r['amount']) ?></strong></td>
                     <td><?= e($r['due_date']) ?></td>
                     <td><span class="badge badge-<?= $r['status']==='paid'?'success':($r['status']==='overdue'?'danger':'warning') ?>"><?= e($r['status']) ?></span></td>
                     <td>
                       <?php if ($r['record_id']): ?>
-                        <div><?= e($r['payment_method']) ?>: <code><?= e($r['transaction_ref']) ?></code> (<?= e($r['rec_status']) ?>)</div>
+                        <div style="font-size:0.8rem;margin-bottom:4px;"><?= e($r['payment_method']) ?>: <code><?= e($r['transaction_ref']) ?></code></div>
                         <?php if ($r['status'] === 'paid'): ?>
-                          <a href="<?= BASE_URL ?>/tenant/rent_receipt.php?id=<?= (int)$r['id'] ?>" class="btn btn-outline btn-sm" style="margin-top:4px;">HRA Receipt</a>
-                        <?php endif; ?>
-                        <?php if ($r['rec_status'] === 'submitted'): ?>
-                          <form method="POST" action="<?= BASE_URL ?>/owner/rent.php" style="display:flex;gap:4px;margin-top:4px;">
+                          <a href="<?= BASE_URL ?>/tenant/rent_receipt.php?id=<?= (int)$r['id'] ?>" class="btn btn-outline btn-sm">HRA Receipt</a>
+                        <?php elseif ($r['rec_status'] === 'submitted'): ?>
+                          <form method="POST" action="<?= BASE_URL ?>/owner/rent.php" style="display:flex;gap:6px;flex-wrap:wrap;">
                             <?= csrf_field() ?>
-                            <input type="hidden" name="return_to" value="public/rental_flow.php?portal=owner#sec-rent">
+                            <input type="hidden" name="return_to" value="public/rental_flow.php?portal=owner&amp;tab=sec-rent#sec-rent">
                             <input type="hidden" name="action" value="verify_payment">
                             <input type="hidden" name="record_id" value="<?= (int)$r['record_id'] ?>">
                             <button name="decision" value="verified" class="btn btn-success btn-sm">Verify &amp; Mark Paid</button>
@@ -495,7 +857,7 @@ require_once ROOT_PATH . '/includes/header.php';
                           </form>
                         <?php endif; ?>
                       <?php else: ?>
-                        <small style="color:var(--text-muted);">Awaiting tenant payment</small>
+                        <small style="color:var(--text-muted);">Awaiting payment</small>
                       <?php endif; ?>
                     </td>
                   </tr>
@@ -504,74 +866,48 @@ require_once ROOT_PATH . '/includes/header.php';
             </tbody>
           </table>
         <?php else: ?>
-          <?php if (!empty($eligibleVisitedProps)): ?>
-            <div style="margin-bottom:16px;padding:12px 14px;border-radius:10px;background:var(--bg-soft);border:1px solid var(--border);">
-              <div style="font-weight:700;margin-bottom:8px;color:var(--primary);">
-                <i class="fas fa-lightbulb" style="color:var(--coral);"></i> Recently Visited Properties — Ready to Apply
-              </div>
-              <div style="display:grid;gap:8px;">
-                <?php foreach ($eligibleVisitedProps as $ev): ?>
-                  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:8px 10px;border-radius:8px;background:var(--surface);border:1px solid var(--border);">
-                    <div>
-                      <strong><?= e($ev['property_title']) ?></strong>
-                      <span class="badge badge-<?= $ev['visit_status'] === 'completed' ? 'success' : 'info' ?>" style="margin-left:6px;">Visit <?= e($ev['visit_status']) ?></span>
-                      <div style="font-size:0.82rem;color:var(--text-muted);">
-                        <?= e($ev['locality']) ?>, <?= e($ev['district']) ?> &bull; <?= format_inr($ev['monthly_rent']) ?>/mo &bull; Visited: <?= e($ev['visit_date']) ?> (<?= e($ev['time_slot']) ?>)
-                      </div>
-                    </div>
-                    <a href="<?= BASE_URL ?>/tenant/apply.php?property_id=<?= (int)$ev['property_id'] ?>&amp;visit_id=<?= (int)$ev['visit_id'] ?>" class="btn btn-primary btn-sm">
-                      <i class="fas fa-file-signature"></i> Apply for Rental
-                    </a>
-                  </div>
-                <?php endforeach; ?>
-              </div>
-            </div>
-          <?php endif; ?>
           <table class="data-table">
-            <thead><tr><th>Payment Type / Month</th><th>Property</th><th>Amount</th><th>Due Date</th><th>Status</th><th>Action / Receipt</th></tr></thead>
+            <thead><tr><th>Type / Month</th><th>Property</th><th>Amount</th><th>Due Date</th><th>Status</th><th>Payment / Receipt</th></tr></thead>
             <tbody>
               <?php if (!$payments): ?>
-                <tr><td colspan="6" style="color:var(--text-muted);">Advance and first month's rent appear automatically once your agreement is active.</td></tr>
+                <tr><td colspan="6" style="color:var(--text-muted);">Advance and monthly rent appear automatically once an agreement is active.</td></tr>
               <?php else: ?>
                 <?php foreach ($payments as $r): ?>
                   <tr>
                     <td>
-                      <?php if ($r['billing_month'] === 'ADVANCE'): ?>
-                        <span class="badge badge-coral">Advance Payment</span>
-                      <?php else: ?>
-                        <strong>Rent: <?= e($r['billing_month']) ?></strong>
-                      <?php endif; ?>
+                      <?= $r['billing_month'] === 'ADVANCE' ? '<span class="badge badge-coral">Advance Deposit</span>' : '<strong>' . e($r['billing_month']) . '</strong>' ?>
                     </td>
                     <td><?= e($r['property_title']) ?></td>
-                    <td><?= format_inr($r['amount']) ?></td>
+                    <td><strong><?= format_inr($r['amount']) ?></strong></td>
                     <td><?= e($r['due_date']) ?></td>
                     <td><span class="badge badge-<?= $r['status']==='paid'?'success':($r['status']==='overdue'?'danger':'warning') ?>"><?= e($r['status']) ?></span></td>
                     <td>
                       <?php if (in_array($r['status'], ['pending', 'overdue'], true)): ?>
-                        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                          <button type="button" class="btn btn-primary btn-sm" onclick="openPayModal(<?= (int)$r['id'] ?>, '<?= e($r['billing_month']) ?>', <?= (float)$r['amount'] ?>)">
-                            <i class="fas fa-bolt"></i> Pay Online (Razorpay / UPI)
-                          </button>
-                        </div>
-                        <form method="POST" action="<?= BASE_URL ?>/tenant/rent.php" enctype="multipart/form-data" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px;">
-                          <?= csrf_field() ?>
-                          <input type="hidden" name="return_to" value="public/rental_flow.php?portal=tenant#sec-rent">
-                          <input type="hidden" name="action" value="submit_payment">
-                          <input type="hidden" name="rent_payment_id" value="<?= (int)$r['id'] ?>">
-                          <select name="payment_method" class="form-control" style="width:auto;font-size:0.78rem;padding:5px;">
-                            <option>UPI</option><option>Bank Transfer</option><option>Cash</option><option>Cheque</option>
-                          </select>
-                          <input type="text" name="transaction_ref" class="form-control" placeholder="Manual Ref *" style="width:130px;font-size:0.78rem;padding:5px;" required>
-                          <input type="file" name="receipt" style="width:140px;font-size:0.75rem;">
-                          <button type="submit" class="btn btn-outline btn-sm">Upload Manual</button>
-                        </form>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="openPayModal(<?= (int)$r['id'] ?>, '<?= e($r['billing_month']) ?>', <?= (float)$r['amount'] ?>)">
+                          <i class="fas fa-bolt"></i> Pay Online
+                        </button>
+                        <details style="margin-top:6px;">
+                          <summary style="cursor:pointer;font-size:0.78rem;color:var(--text-muted);">Or upload manual payment</summary>
+                          <form method="POST" action="<?= BASE_URL ?>/tenant/rent.php" enctype="multipart/form-data" class="rf-inline-form" style="margin-top:6px;">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="return_to" value="public/rental_flow.php?portal=tenant&amp;tab=sec-rent#sec-rent">
+                            <input type="hidden" name="action" value="submit_payment">
+                            <input type="hidden" name="rent_payment_id" value="<?= (int)$r['id'] ?>">
+                            <select name="payment_method" class="form-control rf-compact-input" style="min-width:100px;">
+                              <option>UPI</option><option>Bank Transfer</option><option>Cash</option><option>Cheque</option>
+                            </select>
+                            <input type="text" name="transaction_ref" class="form-control rf-compact-input" placeholder="Ref No. *" style="min-width:110px;" required>
+                            <input type="file" name="receipt" style="font-size:0.76rem;max-width:150px;">
+                            <button type="submit" class="btn btn-outline btn-sm">Submit</button>
+                          </form>
+                        </details>
                       <?php elseif ($r['status'] === 'paid'): ?>
                         <a href="<?= BASE_URL ?>/tenant/rent_receipt.php?id=<?= (int)$r['id'] ?>" class="btn btn-forest btn-sm">
-                          <i class="fas fa-file-invoice"></i> Download HRA Receipt
+                          <i class="fas fa-file-invoice"></i> HRA Receipt
                         </a>
                         <div style="font-size:0.76rem;color:var(--text-muted);margin-top:4px;">Ref: <code><?= e($r['transaction_ref']) ?></code></div>
                       <?php else: ?>
-                        <small>Ref: <code><?= e($r['transaction_ref']) ?></code> (Awaiting owner verification)</small>
+                        <small style="color:var(--text-muted);">Ref: <code><?= e($r['transaction_ref']) ?></code> (Pending verification)</small>
                       <?php endif; ?>
                     </td>
                   </tr>
@@ -584,15 +920,16 @@ require_once ROOT_PATH . '/includes/header.php';
     </section>
 
     <?php if ($isOwner): ?>
-      <!-- SECTION 4: POLICE VERIFICATION -->
+      <!-- STEP 4: POLICE VERIFICATION -->
       <section id="sec-police" class="flow-section">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;" class="no-print">
-          <h3 style="margin:0;"><i class="fas fa-shield-alt" style="color:var(--primary);"></i> 4. Kerala Tenant Police Verification Form</h3>
+        <div class="rf-section-head no-print">
+          <h3><i class="fas fa-shield-alt" style="color:var(--primary);"></i> 5. Kerala Police Tenant Form</h3>
           <?php if ($policeAgreements): ?>
-            <div style="display:flex;gap:8px;align-items:center;">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
               <form method="GET" action="<?= BASE_URL ?>/public/rental_flow.php#sec-police" style="margin:0;">
                 <input type="hidden" name="portal" value="owner">
-                <select name="agreement_id" class="form-control" onchange="this.form.submit()" style="width:auto;">
+                <input type="hidden" name="tab" value="sec-police">
+                <select name="agreement_id" class="form-control rf-compact-input" onchange="this.form.submit()">
                   <?php foreach ($policeAgreements as $l): ?>
                     <option value="<?= (int)$l['id'] ?>" <?= (int)$l['id']===$selectedPvId?'selected':'' ?>><?= e($l['agreement_code']) ?> – <?= e($l['tenant_name']) ?></option>
                   <?php endforeach; ?>
@@ -606,9 +943,9 @@ require_once ROOT_PATH . '/includes/header.php';
         </div>
 
         <?php if (!$selectedPv): ?>
-          <div class="card"><p style="color:var(--text-muted);margin:0;">No active or past rental agreements found to generate a police verification form.</p></div>
+          <div class="card"><p style="color:var(--text-muted);margin:0;">No rental agreements found to generate a police verification form.</p></div>
         <?php else: ?>
-          <div class="card" style="padding:34px;max-width:820px;">
+          <div class="card" style="padding:30px;max-width:820px;">
             <div style="text-align:center;border-bottom:2px solid var(--primary);padding-bottom:14px;margin-bottom:20px;">
               <h3 style="margin:0;color:var(--primary);">KERALA POLICE – TENANT / OCCUPANT INTIMATION FORM</h3>
               <div style="font-size:0.84rem;color:var(--text-muted);">Station House Officer, Local Police Station, <?= e($selectedPv['district']) ?> District</div>
@@ -636,7 +973,7 @@ require_once ROOT_PATH . '/includes/header.php';
               </tbody>
             </table>
 
-            <div style="display:flex;justify-content:space-between;margin-top:42px;font-size:0.9rem;">
+            <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-top:36px;font-size:0.9rem;">
               <div>Date: <?= date('d-m-Y') ?><br>Place: <?= e($selectedPv['locality']) ?></div>
               <div style="text-align:right;">Signature of House Owner<br><strong><?= e($user['full_name']) ?></strong></div>
             </div>
@@ -661,7 +998,7 @@ require_once ROOT_PATH . '/includes/header.php';
       </div>
       <form method="POST" action="<?= BASE_URL ?>/tenant/rent.php">
         <?= csrf_field() ?>
-        <input type="hidden" name="return_to" value="public/rental_flow.php?portal=tenant#sec-rent">
+        <input type="hidden" name="return_to" value="public/rental_flow.php?portal=tenant&amp;tab=sec-rent#sec-rent">
         <input type="hidden" name="action" value="gateway_pay">
         <input type="hidden" name="rent_payment_id" id="payModalRpId">
         <button type="submit" class="btn btn-primary" style="width:100%;">Confirm &amp; Pay Now</button>
@@ -671,41 +1008,45 @@ require_once ROOT_PATH . '/includes/header.php';
 <?php endif; ?>
 
 <script>
-document.querySelectorAll('.flow-tab-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    const target = btn.dataset.target;
-    document.querySelectorAll('.flow-tab-btn').forEach(b => {
-      b.classList.toggle('btn-primary', b === btn);
-      b.classList.toggle('btn-outline', b !== btn);
-    });
-    document.querySelectorAll('.flow-section').forEach(sec => {
-      sec.style.display = (target === 'all' || sec.id === target) ? '' : 'none';
-    });
+const validSections = ['sec-applications', 'sec-quality', 'sec-agreements', 'sec-rent', 'sec-police'];
+
+function activateFlowTab(target) {
+  document.querySelectorAll('.flow-tab-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.target === target);
   });
+  document.querySelectorAll('.flow-section').forEach(sec => {
+    sec.style.display = (target === 'all' || sec.id === target) ? '' : 'none';
+  });
+}
+
+document.querySelectorAll('.flow-tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => activateFlowTab(btn.dataset.target));
 });
 
-document.addEventListener('DOMContentLoaded', () => {
-  const tab = new URLSearchParams(window.location.search).get('tab');
-  if (tab) {
-    const btn = document.querySelector(`.flow-tab-btn[data-target="${tab}"]`);
-    if (btn) btn.click();
+function resolveInitialTab() {
+  const tabParam = new URLSearchParams(window.location.search).get('tab');
+  const hashId = location.hash.replace('#', '');
+  if (tabParam && (tabParam === 'all' || validSections.includes(tabParam))) {
+    activateFlowTab(tabParam);
+  } else if (hashId && validSections.includes(hashId)) {
+    activateFlowTab(hashId);
+  } else {
+    activateFlowTab('sec-applications');
   }
-});
+}
 
+document.addEventListener('DOMContentLoaded', resolveInitialTab);
 window.addEventListener('hashchange', () => {
-  const id = location.hash.replace('#', '');
-  if (!id) return;
-  const el = document.getElementById(id);
-  if (el && el.style.display === 'none') {
-    document.querySelector('.flow-tab-btn[data-target="all"]')?.click();
-    el.scrollIntoView();
+  const hashId = location.hash.replace('#', '');
+  if (hashId && validSections.includes(hashId)) {
+    activateFlowTab(hashId);
   }
 });
 
 <?php if (!$isOwner): ?>
 function openPayModal(id, month, amt) {
   document.getElementById('payModalRpId').value = id;
-  document.getElementById('payModalDesc').textContent = 'Paying monthly rent for ' + month;
+  document.getElementById('payModalDesc').textContent = 'Paying ' + (month === 'ADVANCE' ? 'Advance Deposit' : 'monthly rent for ' + month);
   document.getElementById('payModalAmt').textContent = '₹' + Number(amt).toLocaleString('en-IN');
   document.getElementById('payModal').style.display = 'grid';
 }

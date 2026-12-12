@@ -36,12 +36,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'toggl
 $col = ($dashSection === 'owner') ? 'c.owner_id' : 'c.tenant_id';
 $otherJoin = ($dashSection === 'owner') ? 'c.tenant_id' : 'c.owner_id';
 $threadsStmt = $pdo->prepare("
-    SELECT c.*, p.title AS property_title, u.full_name AS other_name, up.profile_photo AS other_photo,
+    SELECT c.*, p.title AS property_title, u.full_name AS other_name, u.profile_photo AS other_photo,
            (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id AND m.sender_id != ? AND m.is_read = 0) AS unread_count
     FROM conversations c
     JOIN properties p ON p.id = c.property_id
     JOIN users u ON u.id = $otherJoin
-    LEFT JOIN user_profiles up ON up.user_id = u.id
     WHERE $col = ?
     ORDER BY c.last_message_at DESC, c.created_at DESC
 ");

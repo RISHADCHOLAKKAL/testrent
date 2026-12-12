@@ -1,0 +1,1353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Home – Complete Data Flow Diagrams (DFD Level 0, Level 1, Level 2)</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+    <style>
+        :root {
+            --bg: #f8fafc;
+            --surface: #ffffff;
+            --surface-alt: #f1f5f9;
+            --border: #cbd5e1;
+            --text: #0f172a;
+            --muted: #475569;
+            --accent: #0f766e;
+            --accent-hover: #115e59;
+            --badge-entity: #e0f2fe;
+            --badge-entity-text: #0369a1;
+            --badge-process: #dcfce7;
+            --badge-process-text: #15803d;
+            --badge-store: #fef3c7;
+            --badge-store-text: #b45309;
+            --badge-ext: #f3e8ff;
+            --badge-ext-text: #7e22ce;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.5;
+        }
+        .topbar {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: #0f172a;
+            color: #fff;
+            padding: 14px 24px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.15);
+        }
+        .topbar h1 {
+            margin: 0;
+            font-size: 1.15rem;
+            font-weight: 700;
+        }
+        .topbar p {
+            margin: 2px 0 0;
+            font-size: 0.82rem;
+            color: #94a3b8;
+        }
+        .nav-links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+        }
+        .nav-links a, .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 12px;
+            border-radius: 8px;
+            font-size: 0.84rem;
+            font-weight: 600;
+            text-decoration: none;
+            cursor: pointer;
+            border: 1px solid transparent;
+            transition: all 0.15s ease;
+        }
+        .nav-links a {
+            color: #e2e8f0;
+            background: rgba(255,255,255,0.08);
+        }
+        .nav-links a:hover {
+            background: rgba(255,255,255,0.18);
+            color: #fff;
+        }
+        .btn-primary {
+            background: var(--accent);
+            color: #fff;
+        }
+        .btn-primary:hover { background: var(--accent-hover); }
+        .btn-outline {
+            background: var(--surface);
+            color: var(--text);
+            border-color: var(--border);
+        }
+        .btn-outline:hover { background: var(--surface-alt); }
+        .btn-sm { padding: 5px 10px; font-size: 0.78rem; }
+
+        .container {
+            max-width: 1480px;
+            margin: 0 auto;
+            padding: 24px;
+        }
+        .section {
+            margin-bottom: 40px;
+            scroll-margin-top: 84px;
+        }
+        .section-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 16px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid var(--border);
+        }
+        .section-header h2 {
+            margin: 0;
+            font-size: 1.4rem;
+            color: var(--text);
+        }
+        .section-header p {
+            margin: 4px 0 0;
+            color: var(--muted);
+            font-size: 0.92rem;
+        }
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 14px;
+            margin-bottom: 20px;
+        }
+        .stat-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 16px;
+        }
+        .stat-card .num {
+            font-size: 1.75rem;
+            font-weight: 800;
+            color: var(--accent);
+        }
+        .stat-card .lbl {
+            font-size: 0.85rem;
+            color: var(--muted);
+            font-weight: 600;
+        }
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 12px 16px;
+            margin-bottom: 24px;
+        }
+        .legend-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.84rem;
+            font-weight: 600;
+            padding: 4px 10px;
+            border-radius: 999px;
+        }
+        .l-entity { background: var(--badge-entity); color: var(--badge-entity-text); }
+        .l-process { background: var(--badge-process); color: var(--badge-process-text); }
+        .l-store { background: var(--badge-store); color: var(--badge-store-text); }
+        .l-ext { background: var(--badge-ext); color: var(--badge-ext-text); }
+
+        .diagram-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            overflow: hidden;
+            margin-bottom: 24px;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+        }
+        .diagram-toolbar {
+            background: var(--surface-alt);
+            border-bottom: 1px solid var(--border);
+            padding: 12px 18px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .diagram-title {
+            font-weight: 700;
+            font-size: 1rem;
+        }
+        .diagram-subtitle {
+            font-size: 0.8rem;
+            color: var(--muted);
+        }
+        .diagram-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .diagram-viewport {
+            padding: 20px;
+            overflow: auto;
+            background: #ffffff;
+            min-height: 220px;
+        }
+        .diagram-viewport svg {
+            max-width: none !important;
+            height: auto;
+            transform-origin: top left;
+            transition: transform 0.15s ease;
+        }
+        .l2-toc {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 18px;
+        }
+        .l2-toc a {
+            text-decoration: none;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 0.83rem;
+            font-weight: 600;
+        }
+        .l2-toc a:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+        table.ref-table {
+            width: 100%;
+            border-collapse: collapse;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            overflow: hidden;
+            font-size: 0.86rem;
+        }
+        table.ref-table th, table.ref-table td {
+            border-bottom: 1px solid var(--border);
+            padding: 9px 12px;
+            text-align: left;
+            vertical-align: top;
+        }
+        table.ref-table th {
+            background: var(--surface-alt);
+            font-weight: 700;
+        }
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: #0f172a;
+            color: #fff;
+            padding: 10px 16px;
+            border-radius: 8px;
+            font-size: 0.86rem;
+            font-weight: 600;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s ease;
+            z-index: 200;
+        }
+        .toast.show { opacity: 1; }
+        @media print {
+            .topbar, .diagram-actions, .l2-toc { display: none !important; }
+            .diagram-card { break-inside: avoid; border: 1px solid #94a3b8; }
+            .diagram-viewport { overflow: visible; }
+            .diagram-viewport svg { max-width: 100% !important; }
+        }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <div>
+            <h1>Smart Home – AI-Powered Property Rental &amp; Management System</h1>
+            <p>Source-Derived Data Flow Diagrams (DFD Level 0, Level 1 &amp; Level 2 across 40 MySQL Tables)</p>
+        </div>
+        <nav class="nav-links">
+            <a href="#overview">Overview</a>
+            <a href="#level-0">Level 0 (Context)</a>
+            <a href="#level-1">Level 1 (System)</a>
+            <a href="#level-2">Level 2 (Subprocesses 1.0–9.0)</a>
+            <a href="#datastore-index">40 Data Stores</a>
+            <button class="btn btn-primary" onclick="window.print()">Print / Save PDF</button>
+        </nav>
+    </header>
+
+    <main class="container">
+        <section id="overview" class="section">
+            <div class="summary-grid">
+                <div class="stat-card"><div class="num">9</div><div class="lbl">External Entities &amp; APIs</div></div>
+                <div class="stat-card"><div class="num">9</div><div class="lbl">Level 1 Processes (1.0–9.0)</div></div>
+                <div class="stat-card"><div class="num">36</div><div class="lbl">Level 2 Subprocesses (1.1–9.4)</div></div>
+                <div class="stat-card"><div class="num">40</div><div class="lbl">Normalized MySQL Tables (D1–D40)</div></div>
+            </div>
+            <div class="legend">
+                <span class="legend-item l-entity">External Human Role (Guest, Tenant, Owner, Service Provider, Admin)</span>
+                <span class="legend-item l-ext">External Service / Trigger (OSM Nominatim, Razorpay Test, Flask ML :5001, Daily Cron)</span>
+                <span class="legend-item l-process">Process / Subprocess (0.0, 1.0–9.0, 1.1–9.4)</span>
+                <span class="legend-item l-store">MySQL Data Store (D1–D40 in smart_home_db)</span>
+            </div>
+        </section>
+
+        <!-- ==================== LEVEL 0 ==================== -->
+        <section id="level-0" class="section">
+            <div class="section-header">
+                <div>
+                    <h2>1. DFD Level 0 – Context Diagram (Process 0.0)</h2>
+                    <p>Top-level boundary between Smart Home and all 5 human roles plus 4 external services/cron triggers.</p>
+                </div>
+            </div>
+            <div class="diagram-card" data-diagram-id="dfd-level-0" data-filename="DFD_Level_0_Context">
+                <div class="diagram-toolbar">
+                    <div>
+                        <div class="diagram-title">0.0 Smart Home Property Rental &amp; Management System</div>
+                        <div class="diagram-subtitle">Source: dfd/DFD_Level_0.mmd</div>
+                    </div>
+                    <div class="diagram-actions">
+                        <button class="btn btn-outline btn-sm" onclick="zoomDiagram('dfd-level-0', -0.15)">Zoom -</button>
+                        <button class="btn btn-outline btn-sm" onclick="zoomDiagram('dfd-level-0', 0.15)">Zoom +</button>
+                        <button class="btn btn-outline btn-sm" onclick="resetZoom('dfd-level-0')">Reset</button>
+                        <button class="btn btn-outline btn-sm" onclick="copyMermaid('dfd-level-0')">Copy Source</button>
+                        <button class="btn btn-outline btn-sm" onclick="exportSVG('dfd-level-0')">Download SVG</button>
+                        <button class="btn btn-primary btn-sm" onclick="exportPNG('dfd-level-0')">Download PNG</button>
+                    </div>
+                </div>
+                <div class="diagram-viewport" id="vp-dfd-level-0">
+                    <div class="mermaid-target" id="dfd-level-0"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== LEVEL 1 ==================== -->
+        <section id="level-1" class="section">
+            <div class="section-header">
+                <div>
+                    <h2>2. DFD Level 1 – System Overview Diagram (Processes 1.0–9.0)</h2>
+                    <p>Decomposes Process 0.0 into 9 functional processes interacting with all 40 MySQL data stores (D1–D40).</p>
+                </div>
+            </div>
+            <div class="diagram-card" data-diagram-id="dfd-level-1" data-filename="DFD_Level_1_System">
+                <div class="diagram-toolbar">
+                    <div>
+                        <div class="diagram-title">Level 1 System Architecture – All 9 Processes &amp; 40 Data Stores</div>
+                        <div class="diagram-subtitle">Source: dfd/DFD_Level_1.mmd (Use Zoom +/- or Download SVG for crisp full-resolution inspection)</div>
+                    </div>
+                    <div class="diagram-actions">
+                        <button class="btn btn-outline btn-sm" onclick="zoomDiagram('dfd-level-1', -0.15)">Zoom -</button>
+                        <button class="btn btn-outline btn-sm" onclick="zoomDiagram('dfd-level-1', 0.15)">Zoom +</button>
+                        <button class="btn btn-outline btn-sm" onclick="resetZoom('dfd-level-1')">Reset</button>
+                        <button class="btn btn-outline btn-sm" onclick="copyMermaid('dfd-level-1')">Copy Source</button>
+                        <button class="btn btn-outline btn-sm" onclick="exportSVG('dfd-level-1')">Download SVG</button>
+                        <button class="btn btn-primary btn-sm" onclick="exportPNG('dfd-level-1')">Download PNG</button>
+                    </div>
+                </div>
+                <div class="diagram-viewport" id="vp-dfd-level-1">
+                    <div class="mermaid-target" id="dfd-level-1"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== LEVEL 2 ==================== -->
+        <section id="level-2" class="section">
+            <div class="section-header">
+                <div>
+                    <h2>3. DFD Level 2 – Detailed Subprocess Diagrams (1.0 through 9.0)</h2>
+                    <p>Each Level 1 process expanded into its atomic PHP/Python subprocesses and exact MySQL table interactions.</p>
+                </div>
+            </div>
+
+            <div class="l2-toc">
+                <a href="#l2-p1">1.0 Auth &amp; KYC</a>
+                <a href="#l2-p2">2.0 Property &amp; KSEB</a>
+                <a href="#l2-p3">3.0 Search &amp; Watchlist</a>
+                <a href="#l2-p4">4.0 Chat, Q&amp;A &amp; Alerts</a>
+                <a href="#l2-p5">5.0 Visits, QC &amp; E-Sign</a>
+                <a href="#l2-p6">6.0 Rent &amp; Inspections</a>
+                <a href="#l2-p7">7.0 SP &amp; Razorpay</a>
+                <a href="#l2-p8">8.0 AI/ML &amp; Trust</a>
+                <a href="#l2-p9">9.0 Admin &amp; Audit</a>
+            </div>
+
+            <div id="l2-cards-container"></div>
+        </section>
+
+        <!-- ==================== DATA STORE INDEX ==================== -->
+        <section id="datastore-index" class="section">
+            <div class="section-header">
+                <div>
+                    <h2>4. Complete 40-Table Data Store Consistency Mapping (D1–D40)</h2>
+                    <p>Exact mapping from live smart_home_db tables to DFD Level 1 and Level 2 processes.</p>
+                </div>
+            </div>
+            <table class="ref-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>MySQL Table</th>
+                        <th>Role / Domain</th>
+                        <th>Reading / Writing Processes</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td>D1</td><td><code>users</code></td><td>User accounts, roles, KYC flag, notification prefs, online activity</td><td>1.1–1.4, 3.1, 4.1–4.4, 5.4, 6.2, 8.4, 9.1–9.2</td></tr>
+                    <tr><td>D2</td><td><code>user_verifications</code></td><td>Protected Aadhaar/ID &amp; ownership KYC submissions</td><td>1.4, 9.2</td></tr>
+                    <tr><td>D3</td><td><code>password_resets</code></td><td>One-time password reset tokens &amp; expiry</td><td>1.3</td></tr>
+                    <tr><td>D4</td><td><code>user_sessions</code></td><td>Active session hashes, IP, UA, revocation</td><td>1.2, 1.3</td></tr>
+                    <tr><td>D5</td><td><code>security_audit_logs</code></td><td>Login rate-limit, password reset &amp; admin moderation trail</td><td>1.2, 1.3, 9.2, 9.3, 9.4</td></tr>
+                    <tr><td>D6</td><td><code>properties</code></td><td>Core property listings, KSEB unique number, coordinates, lifecycle</td><td>2.1–2.4, 3.1–3.3, 4.1–4.2, 5.1–5.4, 6.1–6.2, 7.2, 7.4, 8.1–8.3, 9.1, 9.3</td></tr>
+                    <tr><td>D7</td><td><code>property_images</code></td><td>Multi-image gallery, cover flag, sort order</td><td>2.1, 2.2, 3.1–3.3</td></tr>
+                    <tr><td>D8</td><td><code>lookup_categories</code></td><td>Normalized amenities &amp; service categories</td><td>2.1, 3.2, 7.1, 7.2, 9.2</td></tr>
+                    <tr><td>D9</td><td><code>property_amenities</code></td><td>Many-to-many property amenity links</td><td>2.1, 3.2, 8.3</td></tr>
+                    <tr><td>D10</td><td><code>property_history_logs</code></td><td>Status transitions, 15-day confirms &amp; rent revision log</td><td>2.1–2.4, 3.2, 5.1, 5.2, 5.4</td></tr>
+                    <tr><td>D11</td><td><code>property_visits</code></td><td>Visit booking slots, overlap guard &amp; approval status</td><td>5.1, 5.2</td></tr>
+                    <tr><td>D12</td><td><code>property_questions</code></td><td>Ask Information Q&amp;A between tenants and owners</td><td>4.2</td></tr>
+                    <tr><td>D13</td><td><code>property_reports</code></td><td>User-submitted listing abuse/fraud reports</td><td>3.4, 9.1, 9.3</td></tr>
+                    <tr><td>D14</td><td><code>property_views</code></td><td>Listing view tracking for analytics &amp; recommendations</td><td>3.2</td></tr>
+                    <tr><td>D15</td><td><code>rental_applications</code></td><td>Tenant rental applications, info requests &amp; approvals</td><td>5.2, 5.4, 9.1</td></tr>
+                    <tr><td>D16</td><td><code>rental_agreements</code></td><td>Digital lease terms, Canvas e-signatures, move-out notices</td><td>2.2, 2.4, 4.3, 5.2–5.4, 6.1–6.4, 8.4</td></tr>
+                    <tr><td>D17</td><td><code>agreement_documents</code></td><td>Signed PDF leases &amp; uploaded agreement files</td><td>5.4</td></tr>
+                    <tr><td>D18</td><td><code>final_quality_checks</code></td><td>Mutual Final Visit &amp; Quality / Items Check gate</td><td>5.3, 5.4</td></tr>
+                    <tr><td>D19</td><td><code>rent_payments</code></td><td>Advance &amp; monthly rent billing schedule &amp; overdue flags</td><td>2.4, 5.2, 6.1, 6.2, 6.4, 8.4, 9.1</td></tr>
+                    <tr><td>D20</td><td><code>payment_records</code></td><td>Verified UTR/payment receipt audit trail</td><td>6.1, 6.2</td></tr>
+                    <tr><td>D21</td><td><code>roommates</code></td><td>Roommate roster &amp; custom percentage splits</td><td>6.3</td></tr>
+                    <tr><td>D22</td><td><code>roommate_expenses</code></td><td>Shared KSEB, water, internet &amp; rent bills</td><td>6.3</td></tr>
+                    <tr><td>D23</td><td><code>maintenance_tickets</code></td><td>Tenant-raised maintenance issues &amp; resolution cost</td><td>7.4, 9.1</td></tr>
+                    <tr><td>D24</td><td><code>property_inspections</code></td><td>Move-in / move-out inspection sessions</td><td>6.4, 8.4</td></tr>
+                    <tr><td>D25</td><td><code>inspection_items</code></td><td>Room-by-room condition ratings &amp; repair estimates</td><td>6.4, 8.4</td></tr>
+                    <tr><td>D26</td><td><code>inspection_images</code></td><td>Uploaded inspection evidence photos</td><td>6.4</td></tr>
+                    <tr><td>D27</td><td><code>conversations</code></td><td>Owner-tenant chat threads &amp; user block flags</td><td>4.1, 5.2</td></tr>
+                    <tr><td>D28</td><td><code>messages</code></td><td>Chat messages, file attachments &amp; read receipts</td><td>4.1, 5.2</td></tr>
+                    <tr><td>D29</td><td><code>favorites</code></td><td>Saved watchlist properties &amp; initial rent snapshot</td><td>2.2, 3.3, 8.3</td></tr>
+                    <tr><td>D30</td><td><code>saved_searches</code></td><td>Saved search filter presets</td><td>3.1</td></tr>
+                    <tr><td>D31</td><td><code>search_logs</code></td><td>Search query history for recommendations &amp; demand analytics</td><td>3.1, 8.3, 9.1</td></tr>
+                    <tr><td>D32</td><td><code>ml_logs</code></td><td>Fair rent &amp; recommendation inference telemetry</td><td>8.1, 9.4</td></tr>
+                    <tr><td>D33</td><td><code>notifications</code></td><td>In-app notifications with read tracking &amp; deep links</td><td>1.4, 2.1, 2.2, 2.4, 4.1–4.4, 5.1–5.4, 6.1, 7.2–7.4, 9.2–9.3</td></tr>
+                    <tr><td>D34</td><td><code>locality_information</code></td><td>Flood/landslide/water &amp; landmark guide per district/locality</td><td>3.2, 3.4, 8.2, 9.3</td></tr>
+                    <tr><td>D35</td><td><code>service_providers</code></td><td>Service provider profiles, category, KYC &amp; ratings</td><td>1.1, 1.4, 7.1–7.4, 9.2–9.3</td></tr>
+                    <tr><td>D36</td><td><code>owner_complaints</code></td><td>Owner property complaints assigned to providers</td><td>7.1–7.3, 9.3</td></tr>
+                    <tr><td>D37</td><td><code>service_quotations</code></td><td>Provider service cost estimates &amp; approval status</td><td>7.1, 7.3</td></tr>
+                    <tr><td>D38</td><td><code>service_payments</code></td><td>Razorpay order/payment IDs, HMAC state &amp; receipts</td><td>7.1, 7.3</td></tr>
+                    <tr><td>D39</td><td><code>notice_board</code></td><td>Owner-to-tenant digital announcements &amp; acknowledgments</td><td>4.3</td></tr>
+                    <tr><td>D40</td><td><code>system_settings</code></td><td>Platform configuration, expiry defaults &amp; Razorpay test keys</td><td>5.2, 7.3, 9.4</td></tr>
+                </tbody>
+            </table>
+        </section>
+    </main>
+
+    <div class="toast" id="toast">Copied!</div>
+
+    <script>
+        const DIAGRAM_SOURCES = {
+            'dfd-level-0': `flowchart LR
+    classDef entity fill:#e0f2fe,stroke:#0369a1,stroke-width:2px,color:#0c4a6e,font-weight:bold
+    classDef process fill:#dcfce7,stroke:#15803d,stroke-width:2px,color:#14532d,font-weight:bold
+    classDef ext fill:#f3e8ff,stroke:#7e22ce,stroke-width:2px,color:#581c87,font-weight:bold
+
+    E_GUEST["Guest / Public Seeker"]:::entity
+    E_TENANT["Tenant"]:::entity
+    E_OWNER["Property Owner"]:::entity
+    E_SP["Service Provider"]:::entity
+    E_ADMIN["Administrator"]:::entity
+    E_GEO["OpenStreetMap Nominatim & Leaflet"]:::ext
+    E_RZP["Razorpay Gateway Test Mode"]:::ext
+    E_ML["Python Flask ML Service :5001"]:::ext
+    E_CRON["Daily Cron Scheduler"]:::ext
+
+    SYS(("0.0\\nSmart Home\\nProperty Rental &\\nManagement System")):::process
+
+    E_GUEST -->|"Search filters, NL query, compare IDs, calculator inputs"| SYS
+    SYS -->|"Listings, maps, fair rent & hazard check, recommendations"| E_GUEST
+
+    E_TENANT -->|"Registration, login, ID docs, visits, applications, Q&A, chat, QC, e-sign, rent, maintenance, roommates"| SYS
+    SYS -->|"KYC status, visit approvals, agreement PDF, HRA receipts, trust score, notices, alerts, chat"| E_TENANT
+
+    E_OWNER -->|"Registration, ID/ownership docs, property + KSEB no + images, visit/app decisions, QC confirm, e-sign, rent verify, complaints, quote approval"| SYS
+    SYS -->|"Listing status, 15d expiry alerts, applications, agreement PDF, service receipts, income reports, alerts"| E_OWNER
+
+    E_SP -->|"Provider registration, license docs, job accept/reject, quotations, status updates"| SYS
+    SYS -->|"Assigned complaints, owner contact, payment confirmations, earnings, reviews"| E_SP
+
+    E_ADMIN -->|"User/provider/ID moderation, property/KSEB approval, complaint assignment, reports, locality verification, settings"| SYS
+    SYS -->|"KPI analytics, Chart.js reports, CSV exports, audit logs, ML telemetry"| E_ADMIN
+
+    SYS -->|"Address/landmark geocode query"| E_GEO
+    E_GEO -->|"Latitude, longitude, map tiles"| SYS
+
+    SYS -->|"Service order & HMAC verification payload"| E_RZP
+    E_RZP -->|"Order/payment confirmation & signature"| SYS
+
+    SYS -->|"Property features, user ID, NL search query"| E_ML
+    E_ML -->|"Fair rent, hazard risk, recommendations, parsed filters"| SYS
+
+    E_CRON -->|"Daily expiry, overdue rent & agreement trigger"| SYS
+    SYS -->|"Hidden expired listings & reminder notifications"| E_CRON`,
+
+            'dfd-level-1': `flowchart LR
+    classDef entity fill:#e0f2fe,stroke:#0369a1,stroke-width:2px,color:#0c4a6e,font-weight:bold
+    classDef process fill:#dcfce7,stroke:#15803d,stroke-width:2px,color:#14532d,font-weight:bold
+    classDef store fill:#fef3c7,stroke:#b45309,stroke-width:1.5px,color:#78350f
+    classDef ext fill:#f3e8ff,stroke:#7e22ce,stroke-width:2px,color:#581c87,font-weight:bold
+
+    E_GUEST["Guest / Public Seeker"]:::entity
+    E_TENANT["Tenant"]:::entity
+    E_OWNER["Property Owner"]:::entity
+    E_SP["Service Provider"]:::entity
+    E_ADMIN["Administrator"]:::entity
+    E_GEO["OpenStreetMap Nominatim & Leaflet"]:::ext
+    E_RZP["Razorpay Gateway Test Mode"]:::ext
+    E_ML["Python Flask ML Service :5001"]:::ext
+    E_CRON["Daily Cron Scheduler"]:::ext
+
+    P1(("1.0\\nAuth, Profile &\\nID Verification")):::process
+    P2(("2.0\\nProperty Listing,\\nKSEB & Lifecycle")):::process
+    P3(("3.0\\nSearch, Compare,\\nWatchlist & Locality")):::process
+    P4(("4.0\\nChat, Q&A, Notices\\n& Notifications")):::process
+    P5(("5.0\\nVisits, Applications,\\nQC & E-Sign Agreements")):::process
+    P6(("6.0\\nRent, HRA Receipts,\\nRoommates & Inspections")):::process
+    P7(("7.0\\nService Providers,\\nComplaints & Razorpay")):::process
+    P8(("8.0\\nAI/ML Prediction,\\nRecommend & Calculators")):::process
+    P9(("9.0\\nAdmin Moderation,\\nAnalytics & Settings")):::process
+
+    subgraph DS_AUTH["Identity, Auth & Security Stores"]
+        direction TB
+        D1[("D1: users")]:::store
+        D2[("D2: user_verifications")]:::store
+        D3[("D3: password_resets")]:::store
+        D4[("D4: user_sessions")]:::store
+        D5[("D5: security_audit_logs")]:::store
+    end
+
+    subgraph DS_PROP["Property & Discovery Stores"]
+        direction TB
+        D6[("D6: properties")]:::store
+        D7[("D7: property_images")]:::store
+        D8[("D8: lookup_categories")]:::store
+        D9[("D9: property_amenities")]:::store
+        D10[("D10: property_history_logs")]:::store
+        D13[("D13: property_reports")]:::store
+        D14[("D14: property_views")]:::store
+        D29[("D29: favorites")]:::store
+        D30[("D30: saved_searches")]:::store
+        D31[("D31: search_logs")]:::store
+        D34[("D34: locality_information")]:::store
+    end
+
+    subgraph DS_COMM["Communication & Notification Stores"]
+        direction TB
+        D12[("D12: property_questions")]:::store
+        D27[("D27: conversations")]:::store
+        D28[("D28: messages")]:::store
+        D33[("D33: notifications")]:::store
+        D39[("D39: notice_board")]:::store
+    end
+
+    subgraph DS_LEASE["Rental Workflow, Finance & Inspection Stores"]
+        direction TB
+        D11[("D11: property_visits")]:::store
+        D15[("D15: rental_applications")]:::store
+        D16[("D16: rental_agreements")]:::store
+        D17[("D17: agreement_documents")]:::store
+        D18[("D18: final_quality_checks")]:::store
+        D19[("D19: rent_payments")]:::store
+        D20[("D20: payment_records")]:::store
+        D21[("D21: roommates")]:::store
+        D22[("D22: roommate_expenses")]:::store
+        D24[("D24: property_inspections")]:::store
+        D25[("D25: inspection_items")]:::store
+        D26[("D26: inspection_images")]:::store
+    end
+
+    subgraph DS_SVC["Service Provider, Maintenance, ML & Config Stores"]
+        direction TB
+        D23[("D23: maintenance_tickets")]:::store
+        D32[("D32: ml_logs")]:::store
+        D35[("D35: service_providers")]:::store
+        D36[("D36: owner_complaints")]:::store
+        D37[("D37: service_quotations")]:::store
+        D38[("D38: service_payments")]:::store
+        D40[("D40: system_settings")]:::store
+    end
+
+    E_GUEST -->|"Registration & login credentials"| P1
+    E_TENANT <-->|"Profile, sessions & ID docs"| P1
+    E_OWNER <-->|"Profile, dual-role & ID docs"| P1
+    E_SP <-->|"Provider registration & docs"| P1
+    P1 <-->|"Account & prefs"| D1
+    P1 <-->|"KYC files & status"| D2
+    P1 <-->|"Reset tokens"| D3
+    P1 <-->|"Active sessions"| D4
+    P1 -->|"Auth audit events"| D5
+    P1 <-->|"Provider KYC"| D35
+    P1 -->|"KYC alerts"| D33
+
+    E_OWNER <-->|"Property details, KSEB no, photos & 15d confirm"| P2
+    P2 <-->|"Address lookup & lat/lng"| E_GEO
+    E_CRON -->|"Trigger daily expiry & reminders"| P2
+    P2 <-->|"Listings & lifecycle status"| D6
+    P2 <-->|"Gallery photos"| D7
+    P2 -->|"Categories & amenities"| D8
+    P2 <-->|"Amenity mappings"| D9
+    P2 -->|"Status & rent history"| D10
+    P2 -->|"Price-drop & expiry alerts"| D33
+
+    E_GUEST <-->|"Search filters, compare & map browse"| P3
+    E_TENANT <-->|"Saved searches, watchlist & reports"| P3
+    P3 <-->|"Map tiles & coordinates"| E_GEO
+    P3 <-->|"Active properties"| D6
+    P3 -->|"Thumbnails"| D7
+    P3 -->|"Amenities & categories"| D9
+    P3 -->|"View counters"| D14
+    P3 <-->|"Favorites watchlist"| D29
+    P3 <-->|"Saved filter presets"| D30
+    P3 -->|"Search analytics"| D31
+    P3 <-->|"Locality hazards & amenities"| D34
+    P3 -->|"Listing abuse reports"| D13
+
+    E_TENANT <-->|"Chat messages, Q&A & notices"| P4
+    E_OWNER <-->|"Replies, Q&A answers & notices"| P4
+    P4 <-->|"Thread metadata & blocks"| D27
+    P4 <-->|"Chat messages & attachments"| D28
+    P4 <-->|"Property Q&A"| D12
+    P4 <-->|"Owner-tenant notices"| D39
+    P4 <-->|"In-app notifications"| D33
+    P4 -->|"Read/unread & online state"| D1
+
+    E_TENANT <-->|"Visit request, rental apply, QC check & e-sign"| P5
+    E_OWNER <-->|"Visit approve, app review, QC confirm & e-sign"| P5
+    P5 <-->|"Visit slots"| D11
+    P5 <-->|"Rental applications"| D15
+    P5 <-->|"Mutual QC checklist"| D18
+    P5 <-->|"Agreements & signatures"| D16
+    P5 <-->|"Signed agreement PDFs"| D17
+    P5 <-->|"Auto-lock property status"| D6
+    P5 -->|"Lifecycle audit"| D10
+    P5 -->|"Workflow notifications"| D33
+
+    E_TENANT <-->|"Rent payment refs, roommates & move-in/out logs"| P6
+    E_OWNER <-->|"Verify payments, deposit deduction & inspections"| P6
+    P6 <-->|"Rent & advance ledger"| D19
+    P6 <-->|"Payment receipts & history"| D20
+    P6 <-->|"Roommate roster"| D21
+    P6 <-->|"Shared bills & splits"| D22
+    P6 <-->|"Inspection headers"| D24
+    P6 <-->|"Room condition items"| D25
+    P6 <-->|"Inspection photos"| D26
+    P6 -->|"Active lease & rent terms"| D16
+    P6 -->|"Payment notifications"| D33
+
+    E_OWNER <-->|"Complaints, maintenance & quote approval"| P7
+    E_TENANT <-->|"Maintenance tickets & feedback"| P7
+    E_SP <-->|"Accept/reject jobs, submit quote & mark complete"| P7
+    P7 <-->|"Order creation & HMAC verify"| E_RZP
+    P7 <-->|"Maintenance tickets"| D23
+    P7 <-->|"Owner complaints"| D36
+    P7 <-->|"Quotations"| D37
+    P7 <-->|"Service payments & receipts"| D38
+    P7 <-->|"Provider status & ratings"| D35
+    P7 -->|"Job & payment alerts"| D33
+
+    E_GUEST <-->|"Calculators & AI search"| P8
+    E_TENANT <-->|"NL search, recommendations & trust score"| P8
+    E_OWNER <-->|"Fair rent estimate, hazard risk & AI description"| P8
+    P8 <-->|"ML inference requests & predictions"| E_ML
+    P8 -->|"Listing features & history"| D6
+    P8 -->|"Locality hazards"| D34
+    P8 -->|"Search & favorite context"| D31
+    P8 -->|"Payment & inspection trust signals"| D19
+    P8 -->|"Prediction telemetry"| D32
+
+    E_ADMIN <-->|"Approve KYC/listings, assign SP, analytics & settings"| P9
+    P9 <-->|"User status"| D1
+    P9 <-->|"ID approvals"| D2
+    P9 <-->|"Provider approvals"| D35
+    P9 <-->|"Property moderation"| D6
+    P9 <-->|"Abuse reports"| D13
+    P9 <-->|"Complaint assignment"| D36
+    P9 <-->|"Locality verification"| D34
+    P9 <-->|"Categories & amenities"| D8
+    P9 <-->|"System settings & Razorpay keys"| D40
+    P9 <-->|"Security audit logs"| D5
+    P9 -->|"Admin action alerts"| D33`
+        };
+
+        const LEVEL2_DIAGRAMS = [
+            {
+                id: 'l2-p1',
+                title: 'Level 2 – Process 1.0: Auth, Profile & ID Verification',
+                subtitle: 'Subprocesses 1.1–1.4 (auth/*.php, service_provider/register.php, api/secure_doc.php)',
+                filename: 'DFD_Level_2_Process_1_Auth',
+                code: `flowchart LR
+    classDef entity fill:#e0f2fe,stroke:#0369a1,stroke-width:2px,color:#0c4a6e,font-weight:bold
+    classDef process fill:#dcfce7,stroke:#15803d,stroke-width:2px,color:#14532d,font-weight:bold
+    classDef store fill:#fef3c7,stroke:#b45309,stroke-width:1.5px,color:#78350f
+
+    P1_EG["Guest"]:::entity
+    P1_EU["Owner / Tenant / SP"]:::entity
+    P1_1(("1.1\\nRegistration &\\nDual-Role Setup")):::process
+    P1_2(("1.2\\nRate-Limited Login\\n& Session Tracking")):::process
+    P1_3(("1.3\\nPassword Reset &\\nProfile / Prefs")):::process
+    P1_4(("1.4\\nProtected ID KYC\\n& Doc Streaming")):::process
+    P1_D1[("D1: users")]:::store
+    P1_D2[("D2: user_verifications")]:::store
+    P1_D3[("D3: password_resets")]:::store
+    P1_D4[("D4: user_sessions")]:::store
+    P1_D5[("D5: security_audit_logs")]:::store
+    P1_D33[("D33: notifications")]:::store
+    P1_D35[("D35: service_providers")]:::store
+
+    P1_EG -->|"Signup form & SP category/docs"| P1_1
+    P1_1 -->|"Create hashed account"| P1_D1
+    P1_1 -->|"Create SP record"| P1_D35
+    P1_EG -->|"Login credentials"| P1_2
+    P1_2 <-->|"Verify password & status"| P1_D1
+    P1_2 <-->|"Create/revoke session"| P1_D4
+    P1_2 -->|"Failed/success login audit"| P1_D5
+    P1_EU <-->|"Forgot/reset, profile edit, revoke session"| P1_3
+    P1_3 <-->|"Issue/consume reset token"| P1_D3
+    P1_3 <-->|"Update profile & notify prefs"| P1_D1
+    P1_3 -->|"Revoke other sessions"| P1_D4
+    P1_3 -->|"Security event log"| P1_D5
+    P1_EU <-->|"Upload KYC files / stream secure doc"| P1_4
+    P1_4 <-->|"Store private file path & status"| P1_D2
+    P1_4 <-->|"Sync KYC badge & SP doc"| P1_D1
+    P1_4 <-->|"Update SP certification path"| P1_D35
+    P1_4 -->|"Notify admin/user"| P1_D33`
+            },
+            {
+                id: 'l2-p2',
+                title: 'Level 2 – Process 2.0: Property Listing, KSEB Blocker & Lifecycle',
+                subtitle: 'Subprocesses 2.1–2.4 (owner/add_property.php, edit_property.php, properties.php, cron/daily_tasks.php)',
+                filename: 'DFD_Level_2_Process_2_Property',
+                code: `flowchart LR
+    classDef entity fill:#e0f2fe,stroke:#0369a1,stroke-width:2px,color:#0c4a6e,font-weight:bold
+    classDef process fill:#dcfce7,stroke:#15803d,stroke-width:2px,color:#14532d,font-weight:bold
+    classDef store fill:#fef3c7,stroke:#b45309,stroke-width:1.5px,color:#78350f
+    classDef ext fill:#f3e8ff,stroke:#7e22ce,stroke-width:2px,color:#581c87,font-weight:bold
+
+    P2_EO["Property Owner"]:::entity
+    P2_GEO["OSM Nominatim"]:::ext
+    P2_CRON["Daily Cron Scheduler"]:::ext
+    P2_1(("2.1\\nProperty Create,\\nKSEB Check & Geocode")):::process
+    P2_2(("2.2\\nPhoto Edit &\\nRent Revision")):::process
+    P2_3(("2.3\\nLifecycle Transition\\n& 15-Day Confirm")):::process
+    P2_4(("2.4\\nScheduled Daily\\nExpiry & Overdue Cron")):::process
+    P2_D6[("D6: properties")]:::store
+    P2_D7[("D7: property_images")]:::store
+    P2_D8[("D8: lookup_categories")]:::store
+    P2_D9[("D9: property_amenities")]:::store
+    P2_D10[("D10: property_history_logs")]:::store
+    P2_D16[("D16: rental_agreements")]:::store
+    P2_D19[("D19: rent_payments")]:::store
+    P2_D29[("D29: favorites")]:::store
+    P2_D33[("D33: notifications")]:::store
+
+    P2_EO -->|"Listing fields, 13-digit KSEB no & photos"| P2_1
+    P2_1 <-->|"Address query / lat-lng"| P2_GEO
+    P2_1 -->|"Read amenities lookup"| P2_D8
+    P2_1 <-->|"Check unique KSEB & insert property"| P2_D6
+    P2_1 -->|"Save multi-images & cover flag"| P2_D7
+    P2_1 -->|"Link amenities"| P2_D9
+    P2_1 -->|"Initial history log"| P2_D10
+    P2_1 -->|"Admin review alert"| P2_D33
+
+    P2_EO -->|"Add/delete photos & update rent"| P2_2
+    P2_2 <-->|"Update rent & property details"| P2_D6
+    P2_2 <-->|"Delete/replace/add images"| P2_D7
+    P2_2 -->|"Record rent change reason"| P2_D10
+    P2_2 -->|"Find favorited users & active tenant"| P2_D29
+    P2_2 -->|"Check active agreement"| P2_D16
+    P2_2 -->|"Send price-drop / rent-change alerts"| P2_D33
+
+    P2_EO <-->|"Still Available click / pause / sold-out"| P2_3
+    P2_3 <-->|"Update availability & confirmation date"| P2_D6
+    P2_3 -->|"Append lifecycle log"| P2_D10
+
+    P2_CRON -->|"Run cron/daily_tasks.php"| P2_4
+    P2_4 <-->|"Hide unconfirmed >15d listings"| P2_D6
+    P2_4 -->|"Log expiry transitions"| P2_D10
+    P2_4 -->|"Check expiring leases"| P2_D16
+    P2_4 <-->|"Flag overdue rent bills"| P2_D19
+    P2_4 -->|"Dispatch expiry & overdue reminders"| P2_D33`
+            },
+            {
+                id: 'l2-p3',
+                title: 'Level 2 – Process 3.0: Search, Compare, Watchlist & Locality',
+                subtitle: 'Subprocesses 3.1–3.4 (public/browse.php, api/search.php, compare.php, favorites.php, locality_info.php)',
+                filename: 'DFD_Level_2_Process_3_Search',
+                code: `flowchart LR
+    classDef entity fill:#e0f2fe,stroke:#0369a1,stroke-width:2px,color:#0c4a6e,font-weight:bold
+    classDef process fill:#dcfce7,stroke:#15803d,stroke-width:2px,color:#14532d,font-weight:bold
+    classDef store fill:#fef3c7,stroke:#b45309,stroke-width:1.5px,color:#78350f
+    classDef ext fill:#f3e8ff,stroke:#7e22ce,stroke-width:2px,color:#581c87,font-weight:bold
+
+    P3_EU["Guest / Tenant"]:::entity
+    P3_GEO["Leaflet Map Tiles"]:::ext
+    P3_1(("3.1\\nAJAX Multi-Filter\\nSearch & Map View")):::process
+    P3_2(("3.2\\nProperty Details,\\n360 Tour & Compare")):::process
+    P3_3(("3.3\\nWatchlist Favorites\\n& Price-Drop Track")):::process
+    P3_4(("3.4\\nLocality Guide\\n& Abuse Reports")):::process
+    P3_D1[("D1: users")]:::store
+    P3_D6[("D6: properties")]:::store
+    P3_D7[("D7: property_images")]:::store
+    P3_D8[("D8: lookup_categories")]:::store
+    P3_D9[("D9: property_amenities")]:::store
+    P3_D10[("D10: property_history_logs")]:::store
+    P3_D13[("D13: property_reports")]:::store
+    P3_D14[("D14: property_views")]:::store
+    P3_D29[("D29: favorites")]:::store
+    P3_D30[("D30: saved_searches")]:::store
+    P3_D31[("D31: search_logs")]:::store
+    P3_D34[("D34: locality_information")]:::store
+
+    P3_EU <-->|"Filters, sort, save preset & map browse"| P3_1
+    P3_1 <-->|"Render markers & nearby POIs"| P3_GEO
+    P3_1 -->|"Query approved properties"| P3_D6
+    P3_1 -->|"Load primary images"| P3_D7
+    P3_1 -->|"Verify owner badge"| P3_D1
+    P3_1 -->|"Log search criteria"| P3_D31
+    P3_1 <-->|"Store/load saved searches"| P3_D30
+
+    P3_EU <-->|"Select property or up to 4 compare IDs"| P3_2
+    P3_2 -->|"Read specs, rules & rent"| P3_D6
+    P3_2 -->|"Read gallery & 360 media"| P3_D7
+    P3_2 -->|"Read amenity names"| P3_D8
+    P3_2 -->|"Read property amenities"| P3_D9
+    P3_2 -->|"Read rent & status history"| P3_D10
+    P3_2 -->|"Record property view"| P3_D14
+    P3_2 -->|"Read locality hazard info"| P3_D34
+
+    P3_EU <-->|"Toggle heart & view watchlist"| P3_3
+    P3_3 <-->|"Add/remove favorite & initial rent"| P3_D29
+    P3_3 -->|"Fetch current rent & availability"| P3_D6
+    P3_3 -->|"Fetch cover photos"| P3_D7
+
+    P3_EU <-->|"Browse district info or report listing"| P3_4
+    P3_4 -->|"Read verified/unverified guides"| P3_D34
+    P3_4 -->|"Submit flagged listing report"| P3_D13`
+            },
+            {
+                id: 'l2-p4',
+                title: 'Level 2 – Process 4.0: Messaging, Property Q&A, Notices & Notifications',
+                subtitle: 'Subprocesses 4.1–4.4 (api/chat.php, api/property_qa.php, owner/questions.php, notice_board.php, auth/notifications.php)',
+                filename: 'DFD_Level_2_Process_4_Communication',
+                code: `flowchart LR
+    classDef entity fill:#e0f2fe,stroke:#0369a1,stroke-width:2px,color:#0c4a6e,font-weight:bold
+    classDef process fill:#dcfce7,stroke:#15803d,stroke-width:2px,color:#14532d,font-weight:bold
+    classDef store fill:#fef3c7,stroke:#b45309,stroke-width:1.5px,color:#78350f
+
+    P4_ET["Tenant"]:::entity
+    P4_EO["Property Owner"]:::entity
+    P4_1(("4.1\\nDirect Owner-Tenant\\nAJAX Chat & Block")):::process
+    P4_2(("4.2\\nAsk Information\\nProperty Q&A")):::process
+    P4_3(("4.3\\nDigital Notice\\nBoard")):::process
+    P4_4(("4.4\\nNotification Center\\n& Read Tracking")):::process
+    P4_D1[("D1: users")]:::store
+    P4_D6[("D6: properties")]:::store
+    P4_D12[("D12: property_questions")]:::store
+    P4_D16[("D16: rental_agreements")]:::store
+    P4_D27[("D27: conversations")]:::store
+    P4_D28[("D28: messages")]:::store
+    P4_D33[("D33: notifications")]:::store
+    P4_D39[("D39: notice_board")]:::store
+
+    P4_ET <-->|"Poll threads, send msg/file, block"| P4_1
+    P4_EO <-->|"Poll threads, reply msg/file, block"| P4_1
+    P4_1 <-->|"Thread lookup & block flag"| P4_D27
+    P4_1 <-->|"Store messages, files & is_read"| P4_D28
+    P4_1 -->|"Check online last_activity"| P4_D1
+    P4_1 -->|"Validate property context"| P4_D6
+    P4_1 -->|"Push new message alert"| P4_D33
+
+    P4_ET <-->|"Ask question & view replies"| P4_2
+    P4_EO <-->|"View questions & post answer"| P4_2
+    P4_2 <-->|"Insert/update Q&A rows"| P4_D12
+    P4_2 -->|"Resolve property owner"| P4_D6
+    P4_2 -->|"Check sender details"| P4_D1
+    P4_2 -->|"Notify question/reply"| P4_D33
+
+    P4_EO -->|"Post announcement or maintenance notice"| P4_3
+    P4_ET <-->|"Read notices & acknowledge"| P4_3
+    P4_3 <-->|"Save/update notices"| P4_D39
+    P4_3 -->|"Find active tenants"| P4_D16
+    P4_3 -->|"Broadcast notice alert"| P4_D33
+
+    P4_ET <-->|"Read alerts & mark opened"| P4_4
+    P4_EO <-->|"Read alerts & mark opened"| P4_4
+    P4_4 <-->|"Query & mark is_read=1"| P4_D33
+    P4_4 -->|"Check user prefs"| P4_D1`
+            },
+            {
+                id: 'l2-p5',
+                title: 'Level 2 – Process 5.0: Visits, Applications, QC & E-Sign Agreements',
+                subtitle: 'Subprocesses 5.1–5.4 (visits.php, apply.php, applications.php, final_quality_check.php, agreement_esign.php, agreements.php)',
+                filename: 'DFD_Level_2_Process_5_RentalFlow',
+                code: `flowchart LR
+    classDef entity fill:#e0f2fe,stroke:#0369a1,stroke-width:2px,color:#0c4a6e,font-weight:bold
+    classDef process fill:#dcfce7,stroke:#15803d,stroke-width:2px,color:#14532d,font-weight:bold
+    classDef store fill:#fef3c7,stroke:#b45309,stroke-width:1.5px,color:#78350f
+
+    P5_ET["Tenant"]:::entity
+    P5_EO["Property Owner"]:::entity
+    P5_1(("5.1\\nVisit Booking &\\nOverlap Guard")):::process
+    P5_2(("5.2\\nRental Application\\n& Atomic Approval")):::process
+    P5_3(("5.3\\nMutual Final Visit\\n& QC Check Gate")):::process
+    P5_4(("5.4\\nDigital E-Sign Agreement\\n& Police Form")):::process
+    P5_D1[("D1: users")]:::store
+    P5_D6[("D6: properties")]:::store
+    P5_D10[("D10: property_history_logs")]:::store
+    P5_D11[("D11: property_visits")]:::store
+    P5_D15[("D15: rental_applications")]:::store
+    P5_D16[("D16: rental_agreements")]:::store
+    P5_D17[("D17: agreement_documents")]:::store
+    P5_D18[("D18: final_quality_checks")]:::store
+    P5_D19[("D19: rent_payments")]:::store
+    P5_D27[("D27: conversations")]:::store
+    P5_D28[("D28: messages")]:::store
+    P5_D33[("D33: notifications")]:::store
+    P5_D40[("D40: system_settings")]:::store
+
+    P5_ET <-->|"Request/cancel/reschedule visit"| P5_1
+    P5_EO <-->|"Approve/reject/complete visit"| P5_1
+    P5_1 <-->|"Check slot overlap & save visit"| P5_D11
+    P5_1 <-->|"Toggle VISIT_SCHEDULED"| P5_D6
+    P5_1 -->|"Log visit status history"| P5_D10
+    P5_1 -->|"Send visit alerts"| P5_D33
+
+    P5_ET <-->|"Submit application after approved visit"| P5_2
+    P5_EO <-->|"Review, request info, approve/reject"| P5_2
+    P5_2 -->|"Verify approved visit gate"| P5_D11
+    P5_2 <-->|"Save/lock application"| P5_D15
+    P5_2 -->|"Lock property OCCUPIED"| P5_D6
+    P5_2 -->|"Log occupancy change"| P5_D10
+    P5_2 -->|"Create draft lease"| P5_D16
+    P5_2 -->|"Generate advance bill"| P5_D19
+    P5_2 <-->|"Deliver owner info request via chat"| P5_D27
+    P5_2 -->|"Append app thread msg"| P5_D28
+    P5_2 -->|"Read billing defaults"| P5_D40
+    P5_2 -->|"Notify approval/rejection"| P5_D33
+
+    P5_ET <-->|"Log/confirm items check"| P5_3
+    P5_EO <-->|"Log/confirm opposite check"| P5_3
+    P5_3 <-->|"Enforce dual-party confirmation"| P5_D18
+    P5_3 -->|"Check active lease & property"| P5_D16
+    P5_3 -->|"Verify property reference"| P5_D6
+    P5_3 -->|"Notify partner confirmation"| P5_D33
+
+    P5_ET <-->|"Submit move-out notice / draw e-signature"| P5_4
+    P5_EO <-->|"Draw e-signature / download police form"| P5_4
+    P5_4 <-->|"Verify both QC checks completed"| P5_D18
+    P5_4 <-->|"Save Canvas signatures & dates"| P5_D16
+    P5_4 <-->|"Store signed PDF docs"| P5_D17
+    P5_4 <-->|"Set NOTICE_PERIOD or OCCUPIED"| P5_D6
+    P5_4 -->|"Log agreement lifecycle"| P5_D10
+    P5_4 -->|"Read application details"| P5_D15
+    P5_4 -->|"Read KYC party details"| P5_D1
+    P5_4 -->|"Notify e-sign & move-out"| P5_D33`
+            },
+            {
+                id: 'l2-p6',
+                title: 'Level 2 – Process 6.0: Rent, HRA Receipts, Roommates & Inspections',
+                subtitle: 'Subprocesses 6.1–6.4 (rent.php, rent_receipt.php, roommates.php, inspections.php)',
+                filename: 'DFD_Level_2_Process_6_RentFinance',
+                code: `flowchart LR
+    classDef entity fill:#e0f2fe,stroke:#0369a1,stroke-width:2px,color:#0c4a6e,font-weight:bold
+    classDef process fill:#dcfce7,stroke:#15803d,stroke-width:2px,color:#14532d,font-weight:bold
+    classDef store fill:#fef3c7,stroke:#b45309,stroke-width:1.5px,color:#78350f
+
+    P6_ET["Tenant"]:::entity
+    P6_EO["Property Owner"]:::entity
+    P6_1(("6.1\\nAdvance & Monthly\\nRent Ledger")):::process
+    P6_2(("6.2\\nHRA-Compliant\\nRent Receipts")):::process
+    P6_3(("6.3\\nRoommate Rent\\n& Utility Split")):::process
+    P6_4(("6.4\\nMove-In/Out Logs &\\nDeposit Settlement")):::process
+    P6_D1[("D1: users")]:::store
+    P6_D6[("D6: properties")]:::store
+    P6_D16[("D16: rental_agreements")]:::store
+    P6_D19[("D19: rent_payments")]:::store
+    P6_D20[("D20: payment_records")]:::store
+    P6_D21[("D21: roommates")]:::store
+    P6_D22[("D22: roommate_expenses")]:::store
+    P6_D24[("D24: property_inspections")]:::store
+    P6_D25[("D25: inspection_items")]:::store
+    P6_D26[("D26: inspection_images")]:::store
+    P6_D33[("D33: notifications")]:::store
+
+    P6_ET <-->|"Submit UTR / receipt proof"| P6_1
+    P6_EO <-->|"Generate monthly rent & verify payment"| P6_1
+    P6_1 <-->|"Update rent & advance status"| P6_D19
+    P6_1 <-->|"Append transaction ledger"| P6_D20
+    P6_1 -->|"Read lease rent amount & due day"| P6_D16
+    P6_1 -->|"Read property title"| P6_D6
+    P6_1 -->|"Notify verification result"| P6_D33
+
+    P6_ET <-->|"Request printable HRA PDF receipt"| P6_2
+    P6_2 -->|"Verify paid rent row"| P6_D19
+    P6_2 -->|"Fetch transaction ref"| P6_D20
+    P6_2 -->|"Fetch lease dates"| P6_D16
+    P6_2 -->|"Fetch property address"| P6_D6
+    P6_2 -->|"Fetch owner PAN & tenant name"| P6_D1
+
+    P6_ET <-->|"Add roommates, KSEB/water bills & mark paid"| P6_3
+    P6_3 <-->|"Manage roommate percentages"| P6_D21
+    P6_3 <-->|"Calculate & track shared bills"| P6_D22
+    P6_3 -->|"Link to active agreement"| P6_D16
+
+    P6_ET <-->|"Record move-in/out items & photos"| P6_4
+    P6_EO <-->|"Compare damage & settle deposit"| P6_4
+    P6_4 <-->|"Create inspection session"| P6_D24
+    P6_4 <-->|"Save room condition & repair cost"| P6_D25
+    P6_4 <-->|"Save condition photos"| P6_D26
+    P6_4 -->|"Fetch advance deposit amount"| P6_D16
+    P6_4 -->|"Cross-check advance paid"| P6_D19`
+            },
+            {
+                id: 'l2-p7',
+                title: 'Level 2 – Process 7.0: Service Providers, Complaints & Razorpay',
+                subtitle: 'Subprocesses 7.1–7.4 (service_provider/*.php, owner/complaints.php, api/razorpay_verify.php, maintenance.php)',
+                filename: 'DFD_Level_2_Process_7_ServiceProviders',
+                code: `flowchart LR
+    classDef entity fill:#e0f2fe,stroke:#0369a1,stroke-width:2px,color:#0c4a6e,font-weight:bold
+    classDef process fill:#dcfce7,stroke:#15803d,stroke-width:2px,color:#14532d,font-weight:bold
+    classDef store fill:#fef3c7,stroke:#b45309,stroke-width:1.5px,color:#78350f
+    classDef ext fill:#f3e8ff,stroke:#7e22ce,stroke-width:2px,color:#581c87,font-weight:bold
+
+    P7_EO["Property Owner"]:::entity
+    P7_ET["Tenant"]:::entity
+    P7_SP["Service Provider"]:::entity
+    P7_RZP["Razorpay Gateway Test"]:::ext
+    P7_1(("7.1\\nService Provider\\nJobs, Quotes & Earnings")):::process
+    P7_2(("7.2\\nOwner Complaints &\\nProvider Forwarding")):::process
+    P7_3(("7.3\\nRazorpay Order, HMAC\\nVerify & Receipts")):::process
+    P7_4(("7.4\\nTenant Maintenance\\nTickets")):::process
+    P7_D6[("D6: properties")]:::store
+    P7_D8[("D8: lookup_categories")]:::store
+    P7_D23[("D23: maintenance_tickets")]:::store
+    P7_D33[("D33: notifications")]:::store
+    P7_D35[("D35: service_providers")]:::store
+    P7_D36[("D36: owner_complaints")]:::store
+    P7_D37[("D37: service_quotations")]:::store
+    P7_D38[("D38: service_payments")]:::store
+    P7_D40[("D40: system_settings")]:::store
+
+    P7_SP <-->|"Accept/reject, send quote, update status, view reviews"| P7_1
+    P7_1 <-->|"Read/update provider stats & availability"| P7_D35
+    P7_1 <-->|"Update assigned job status"| P7_D36
+    P7_1 <-->|"Create estimated quotation"| P7_D37
+    P7_1 -->|"Read payout history"| P7_D38
+    P7_1 -->|"Filter service categories"| P7_D8
+
+    P7_EO <-->|"File complaint, approve/reject quote, rate SP"| P7_2
+    P7_2 <-->|"Save complaint & confirmation"| P7_D36
+    P7_2 -->|"Validate owner property"| P7_D6
+    P7_2 <-->|"Update rating & total jobs"| P7_D35
+    P7_2 -->|"Read category list"| P7_D8
+    P7_2 -->|"Notify admin & SP"| P7_D33
+
+    P7_EO <-->|"Approve quote & pay via Razorpay"| P7_3
+    P7_3 <-->|"Create order & verify HMAC-SHA256"| P7_RZP
+    P7_3 <-->|"Mark quotation approved/paid"| P7_D37
+    P7_3 <-->|"Record transaction ID & receipt"| P7_D38
+    P7_3 -->|"Advance complaint payment state"| P7_D36
+    P7_3 -->|"Credit provider earnings"| P7_D35
+    P7_3 -->|"Read test API key/secret"| P7_D40
+    P7_3 -->|"Notify payment confirmation"| P7_D33
+
+    P7_ET <-->|"Submit ticket & review resolution"| P7_4
+    P7_EO <-->|"Assign tech & resolve ticket"| P7_4
+    P7_4 <-->|"Insert/update maintenance tickets"| P7_D23
+    P7_4 -->|"Link property"| P7_D6
+    P7_4 -->|"Lookup optional SP"| P7_D35
+    P7_4 -->|"Notify owner/tenant"| P7_D33`
+            },
+            {
+                id: 'l2-p8',
+                title: 'Level 2 – Process 8.0: AI/ML Prediction, Recommendation & Calculators',
+                subtitle: 'Subprocesses 8.1–8.4 (classes/MLClient.php, TrustScore.php, api/ai_tools.php, ml/app.py, predict.py, predict_hazard.py)',
+                filename: 'DFD_Level_2_Process_8_AIML',
+                code: `flowchart LR
+    classDef entity fill:#e0f2fe,stroke:#0369a1,stroke-width:2px,color:#0c4a6e,font-weight:bold
+    classDef process fill:#dcfce7,stroke:#15803d,stroke-width:2px,color:#14532d,font-weight:bold
+    classDef store fill:#fef3c7,stroke:#b45309,stroke-width:1.5px,color:#78350f
+    classDef ext fill:#f3e8ff,stroke:#7e22ce,stroke-width:2px,color:#581c87,font-weight:bold
+
+    P8_EU["Guest / Tenant / Owner"]:::entity
+    P8_ML["Python Flask ML :5001"]:::ext
+    P8_1(("8.1\\nAI Fair Rent\\nPrediction")):::process
+    P8_2(("8.2\\nAI Hazard Condition\\nRisk Check")):::process
+    P8_3(("8.3\\nSmart Recommender,\\nNL Search & AI Desc")):::process
+    P8_4(("8.4\\nTenant Trust Score\\nCalculation")):::process
+    P8_D1[("D1: users")]:::store
+    P8_D6[("D6: properties")]:::store
+    P8_D9[("D9: property_amenities")]:::store
+    P8_D16[("D16: rental_agreements")]:::store
+    P8_D19[("D19: rent_payments")]:::store
+    P8_D24[("D24: property_inspections")]:::store
+    P8_D25[("D25: inspection_items")]:::store
+    P8_D29[("D29: favorites")]:::store
+    P8_D31[("D31: search_logs")]:::store
+    P8_D32[("D32: ml_logs")]:::store
+    P8_D34[("D34: locality_information")]:::store
+
+    P8_EU <-->|"Submit specs / get fair rent range"| P8_1
+    P8_1 <-->|"HTTP /predict_rent & fallback CSV"| P8_ML
+    P8_1 -->|"Read property features & avg rents"| P8_D6
+    P8_1 -->|"Log predicted vs actual rent"| P8_D32
+
+    P8_EU <-->|"Request property hazard prediction"| P8_2
+    P8_2 <-->|"HTTP /predict_hazard & CSV fallback"| P8_ML
+    P8_2 -->|"Read flood/landslide/district attrs"| P8_D6
+    P8_2 -->|"Read locality risk profile"| P8_D34
+
+    P8_EU <-->|"NL query, preferences, calculators, auto-desc"| P8_3
+    P8_3 <-->|"HTTP /nl_search & /generate_description"| P8_ML
+    P8_3 -->|"Match active listings"| P8_D6
+    P8_3 -->|"Match amenity scores"| P8_D9
+    P8_3 -->|"Read saved favorites context"| P8_D29
+    P8_3 -->|"Read recent search history"| P8_D31
+
+    P8_EU <-->|"View tenant reliability score"| P8_4
+    P8_4 -->|"Check KYC verified status"| P8_D1
+    P8_4 -->|"Calculate on-time rent ratio"| P8_D19
+    P8_4 -->|"Check move-out inspections"| P8_D24
+    P8_4 -->|"Check damage ratings"| P8_D25
+    P8_4 -->|"Check lease completion record"| P8_D16`
+            },
+            {
+                id: 'l2-p9',
+                title: 'Level 2 – Process 9.0: Admin Moderation, Analytics & Settings',
+                subtitle: 'Subprocesses 9.1–9.4 (admin/index.php, users.php, verifications.php, service_providers.php, properties.php, reports.php, complaints.php, locality.php, audit_logs.php)',
+                filename: 'DFD_Level_2_Process_9_Admin',
+                code: `flowchart LR
+    classDef entity fill:#e0f2fe,stroke:#0369a1,stroke-width:2px,color:#0c4a6e,font-weight:bold
+    classDef process fill:#dcfce7,stroke:#15803d,stroke-width:2px,color:#14532d,font-weight:bold
+    classDef store fill:#fef3c7,stroke:#b45309,stroke-width:1.5px,color:#78350f
+
+    P9_EA["Administrator"]:::entity
+    P9_1(("9.1\\nAdmin KPI, Demand\\nAnalytics & CSV Export")):::process
+    P9_2(("9.2\\nUser, KYC & SP\\nModeration")):::process
+    P9_3(("9.3\\nProperty, Reports,\\nComplaints & Locality")):::process
+    P9_4(("9.4\\nSecurity Audit Trail,\\nML Logs & Settings")):::process
+    P9_D1[("D1: users")]:::store
+    P9_D2[("D2: user_verifications")]:::store
+    P9_D5[("D5: security_audit_logs")]:::store
+    P9_D6[("D6: properties")]:::store
+    P9_D8[("D8: lookup_categories")]:::store
+    P9_D13[("D13: property_reports")]:::store
+    P9_D15[("D15: rental_applications")]:::store
+    P9_D19[("D19: rent_payments")]:::store
+    P9_D23[("D23: maintenance_tickets")]:::store
+    P9_D31[("D31: search_logs")]:::store
+    P9_D32[("D32: ml_logs")]:::store
+    P9_D33[("D33: notifications")]:::store
+    P9_D34[("D34: locality_information")]:::store
+    P9_D35[("D35: service_providers")]:::store
+    P9_D36[("D36: owner_complaints")]:::store
+    P9_D40[("D40: system_settings")]:::store
+
+    P9_EA <-->|"View Chart.js dashboards & export CSV"| P9_1
+    P9_1 -->|"Count users"| P9_D1
+    P9_1 -->|"Count listings by district & status"| P9_D6
+    P9_1 -->|"Count open reports"| P9_D13
+    P9_1 -->|"Count applications"| P9_D15
+    P9_1 -->|"Sum monthly revenue"| P9_D19
+    P9_1 -->|"Count open tickets"| P9_D23
+    P9_1 -->|"Aggregate demand trends"| P9_D31
+
+    P9_EA <-->|"Suspend user, approve KYC, manage SP & categories"| P9_2
+    P9_2 <-->|"Update user account status & badge"| P9_D1
+    P9_2 <-->|"Approve/reject KYC with reason"| P9_D2
+    P9_2 <-->|"Approve/deactivate SP"| P9_D35
+    P9_2 <-->|"CRUD service categories"| P9_D8
+    P9_2 -->|"Notify approval/rejection"| P9_D33
+    P9_2 -->|"Record admin audit"| P9_D5
+
+    P9_EA <-->|"Approve listings, assign SP to complaint, verify locality"| P9_3
+    P9_3 <-->|"Approve/reject/flag properties"| P9_D6
+    P9_3 <-->|"Resolve/dismiss property reports"| P9_D13
+    P9_3 <-->|"Assign SP to owner complaint"| P9_D36
+    P9_3 -->|"Query matching SP by category/location"| P9_D35
+    P9_3 <-->|"Verify/update locality guides"| P9_D34
+    P9_3 -->|"Notify property/complaint updates"| P9_D33
+    P9_3 -->|"Record moderation audit"| P9_D5
+
+    P9_EA <-->|"Inspect audit logs, ML logs & update settings"| P9_4
+    P9_4 -->|"Read security audit trail"| P9_D5
+    P9_4 -->|"Read ML prediction & recommendation logs"| P9_D32
+    P9_4 <-->|"Update Razorpay, expiry days & rules"| P9_D40`
+            }
+        ];
+
+        const l2Container = document.getElementById('l2-cards-container');
+        LEVEL2_DIAGRAMS.forEach(d => {
+            DIAGRAM_SOURCES[d.id] = d.code;
+            const card = document.createElement('div');
+            card.className = 'diagram-card';
+            card.id = d.id;
+            card.dataset.diagramId = d.id;
+            card.dataset.filename = d.filename;
+            card.innerHTML = `
+                <div class="diagram-toolbar">
+                    <div>
+                        <div class="diagram-title">${d.title}</div>
+                        <div class="diagram-subtitle">${d.subtitle}</div>
+                    </div>
+                    <div class="diagram-actions">
+                        <button class="btn btn-outline btn-sm" onclick="zoomDiagram('${d.id}', -0.15)">Zoom -</button>
+                        <button class="btn btn-outline btn-sm" onclick="zoomDiagram('${d.id}', 0.15)">Zoom +</button>
+                        <button class="btn btn-outline btn-sm" onclick="resetZoom('${d.id}')">Reset</button>
+                        <button class="btn btn-outline btn-sm" onclick="copyMermaid('${d.id}')">Copy Source</button>
+                        <button class="btn btn-outline btn-sm" onclick="exportSVG('${d.id}')">Download SVG</button>
+                        <button class="btn btn-primary btn-sm" onclick="exportPNG('${d.id}')">Download PNG</button>
+                    </div>
+                </div>
+                <div class="diagram-viewport" id="vp-${d.id}">
+                    <div class="mermaid-target" id="${d.id}-svg"></div>
+                </div>
+            `;
+            l2Container.appendChild(card);
+        });
+
+        const zoomState = {};
+        function applyZoom(id) {
+            const container = document.getElementById(id === 'dfd-level-0' || id === 'dfd-level-1' ? id : `${id}-svg`);
+            const svg = container ? container.querySelector('svg') : null;
+            if (svg) svg.style.transform = `scale(${zoomState[id] || 1})`;
+        }
+        window.zoomDiagram = function(id, delta) {
+            zoomState[id] = Math.min(2.5, Math.max(0.35, (zoomState[id] || 1) + delta));
+            applyZoom(id);
+        };
+        window.resetZoom = function(id) {
+            zoomState[id] = 1;
+            applyZoom(id);
+        };
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), 2200);
+        }
+        window.copyMermaid = async function(id) {
+            await navigator.clipboard.writeText(DIAGRAM_SOURCES[id]);
+            showToast('Mermaid source copied to clipboard');
+        };
+        function getSVGElement(id) {
+            const target = document.getElementById(id === 'dfd-level-0' || id === 'dfd-level-1' ? id : `${id}-svg`);
+            return target ? target.querySelector('svg') : null;
+        }
+        function getSerializedSVG(svgEl) {
+            const clone = svgEl.cloneNode(true);
+            clone.style.transform = '';
+            clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+            const bbox = svgEl.getBBox();
+            const w = Math.ceil(bbox.width + 40);
+            const h = Math.ceil(bbox.height + 40);
+            if (!clone.getAttribute('viewBox')) {
+                clone.setAttribute('viewBox', `${bbox.x - 20} ${bbox.y - 20} ${w} ${h}`);
+            }
+            clone.setAttribute('width', w);
+            clone.setAttribute('height', h);
+            return { svgText: '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(clone), w, h };
+        }
+        window.exportSVG = function(id) {
+            const svgEl = getSVGElement(id);
+            if (!svgEl) return;
+            const card = document.querySelector(`[data-diagram-id="${id}"]`);
+            const filename = (card ? card.dataset.filename : id) + '.svg';
+            const { svgText } = getSerializedSVG(svgEl);
+            const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Downloaded ' + filename);
+        };
+        window.exportPNG = function(id) {
+            const svgEl = getSVGElement(id);
+            if (!svgEl) return;
+            const card = document.querySelector(`[data-diagram-id="${id}"]`);
+            const filename = (card ? card.dataset.filename : id) + '.png';
+            const { svgText, w, h } = getSerializedSVG(svgEl);
+            const scale = 2;
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.min(w * scale, 12000);
+            canvas.height = Math.min(h * scale, 12000);
+            const ctx = canvas.getContext('2d');
+            const img = new Image();
+            img.onload = function() {
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                canvas.toBlob(blob => {
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = filename;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                    showToast('Downloaded ' + filename);
+                }, 'image/png');
+            };
+            img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgText);
+        };
+
+        mermaid.initialize({
+            startOnLoad: false,
+            theme: 'base',
+            securityLevel: 'loose',
+            flowchart: {
+                useMaxWidth: false,
+                htmlLabels: false,
+                curve: 'basis',
+                nodeSpacing: 34,
+                rankSpacing: 56
+            },
+            themeVariables: {
+                fontFamily: 'Segoe UI, system-ui, sans-serif',
+                fontSize: '13px'
+            }
+        });
+
+        async function renderAll() {
+            const entries = [
+                { id: 'dfd-level-0', el: document.getElementById('dfd-level-0') },
+                { id: 'dfd-level-1', el: document.getElementById('dfd-level-1') },
+                ...LEVEL2_DIAGRAMS.map(d => ({ id: d.id, el: document.getElementById(`${d.id}-svg`) }))
+            ];
+            for (let i = 0; i < entries.length; i++) {
+                const item = entries[i];
+                try {
+                    const { svg } = await mermaid.render(`mmd-render-${i}`, DIAGRAM_SOURCES[item.id]);
+                    item.el.innerHTML = svg;
+                } catch (err) {
+                    item.el.innerHTML = `<pre style="color:#b91c1c;background:#fef2f2;padding:12px;border-radius:8px;">Diagram render error (${item.id}): ${err.message}</pre>`;
+                }
+            }
+        }
+        renderAll();
+    </script>
+</body>
+</html>
+

@@ -41,7 +41,14 @@ $pageTitle = 'Smart Calculators & AI Rent Predictor – Smart Home';
 require_once ROOT_PATH . '/includes/header.php';
 ?>
 <div class="container" style="margin-top:28px;">
-  <h1 style="margin-top:0;">Financial Calculators &amp; AI Fair Rent Predictor</h1>
+  <div class="page-banner">
+    <div>
+      <span class="badge" style="background:rgba(255,255,255,0.16);color:#fff;margin-bottom:8px;"><i class="fas fa-brain"></i> 25k ML Pricing Engine</span>
+      <h1 style="font-size:1.85rem;">Financial Calculators &amp; AI Fair Rent Predictor</h1>
+      <p>Evaluate fair market rent across 14 Kerala districts alongside rental yield &amp; affordability ratios.</p>
+    </div>
+    <a href="<?= BASE_URL ?>/public/smart_recommend.php" class="btn btn-primary btn-sm"><i class="fas fa-magic"></i> Smart Match Finder</a>
+  </div>
 
   <div class="grid grid-2">
     <!-- AI Fair Rent Predictor -->

@@ -35,9 +35,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($act === 'save_prefs') {
         $pdo->prepare('
-            UPDATE notification_preferences
+            UPDATE users
             SET notify_messages=?, notify_visits=?, notify_applications=?, notify_rent=?, notify_maintenance=?, notify_watchlist=?, notify_expiry=?
-            WHERE user_id = ?
+            WHERE id = ?
         ')->execute([
             isset($_POST['notify_messages']) ? 1 : 0,
             isset($_POST['notify_visits']) ? 1 : 0,
@@ -57,9 +57,7 @@ $notifs = $pdo->prepare('SELECT * FROM notifications WHERE user_id = ? ORDER BY 
 $notifs->execute([$uid]);
 $list = $notifs->fetchAll();
 
-$prefsStmt = $pdo->prepare('SELECT * FROM notification_preferences WHERE user_id = ?');
-$prefsStmt->execute([$uid]);
-$prefs = $prefsStmt->fetch() ?: [];
+$prefs = $user;
 
 $dashSection = match ($user['role']) {
     'admin' => 'admin',

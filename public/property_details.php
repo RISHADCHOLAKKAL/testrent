@@ -43,7 +43,7 @@ $images = $pdo->prepare('SELECT * FROM property_images WHERE property_id = ? ORD
 $images->execute([$id]);
 $imgList = $images->fetchAll();
 
-$amenities = $pdo->prepare('SELECT a.* FROM amenities a JOIN property_amenities pa ON pa.amenity_id = a.id WHERE pa.property_id = ?');
+$amenities = $pdo->prepare("SELECT a.* FROM lookup_categories a JOIN property_amenities pa ON pa.amenity_id = a.id WHERE pa.property_id = ? AND a.group_type = 'amenity'");
 $amenities->execute([$id]);
 $amenityList = $amenities->fetchAll();
 
@@ -51,7 +51,7 @@ $locStmt = $pdo->prepare('SELECT * FROM locality_information WHERE district = ? 
 $locStmt->execute([$prop['district'], $prop['locality']]);
 $locInfo = $locStmt->fetch();
 
-$rentHistStmt = $pdo->prepare('SELECT * FROM rent_increase_history WHERE property_id = ? ORDER BY effective_date DESC');
+$rentHistStmt = $pdo->prepare("SELECT old_value AS old_rent, new_value AS new_rent, reason, DATE(effective_at) AS effective_date FROM property_history_logs WHERE property_id = ? AND event_type = 'rent_change' ORDER BY effective_at DESC");
 $rentHistStmt->execute([$id]);
 $rentHistory = $rentHistStmt->fetchAll();
 
@@ -102,7 +102,7 @@ require_once ROOT_PATH . '/includes/header.php';
     <a href="<?= BASE_URL ?>/public/browse.php">Browse</a> &rsaquo; <?= e($prop['district']) ?> &rsaquo; <?= e($prop['locality']) ?>
   </div>
 
-  <div class="grid" style="grid-template-columns: 1.7fr 1fr; align-items:start;">
+  <div class="prop-detail-grid">
     <!-- Left Column -->
     <div>
       <div class="card" style="padding:0;overflow:hidden;margin-bottom:22px;">
@@ -177,7 +177,7 @@ require_once ROOT_PATH . '/includes/header.php';
             <h1 style="margin:10px 0 4px;font-size:1.6rem;"><?= e($prop['title']) ?></h1>
             <div style="color:var(--text-muted);"><i class="fas fa-map-marker-alt"></i> <?= e($prop['full_address']) ?> (PIN: <?= e($prop['pincode']) ?>)</div>
           </div>
-          <div style="text-align:right;">
+          <div class="prop-detail-price-box">
             <div style="font-size:1.7rem;font-weight:800;color:var(--primary);"><?= format_inr($prop['monthly_rent']) ?><span style="font-size:0.9rem;color:var(--text-muted);">/month</span></div>
             <div style="font-size:0.86rem;color:var(--text-muted);">Advance: <?= format_inr($prop['advance_amount']) ?></div>
           </div>
@@ -234,7 +234,7 @@ require_once ROOT_PATH . '/includes/header.php';
 
       <?php if ($locInfo): ?>
         <div class="card" style="margin-bottom:22px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
             <h3 style="margin:0;">Locality &amp; Risk Information (<?= e($locInfo['locality']) ?>)</h3>
             <span class="badge badge-<?= (int)$locInfo['is_verified'] ? 'success' : 'warning' ?>">
               <?= (int)$locInfo['is_verified'] ? 'Admin Verified' : 'Unverified User Data' ?>
@@ -297,7 +297,7 @@ require_once ROOT_PATH . '/includes/header.php';
           <?php else: ?>
             <?php foreach ($qaList as $qa): ?>
               <div style="padding:12px 0;border-bottom:1px solid var(--border);">
-                <div style="display:flex;justify-content:space-between;font-size:0.82rem;color:var(--text-muted);">
+                <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;font-size:0.82rem;color:var(--text-muted);">
                   <span><strong><?= e($qa['tenant_name']) ?></strong> asked:</span>
                   <span><?= e($qa['created_at']) ?></span>
                 </div>
@@ -308,8 +308,8 @@ require_once ROOT_PATH . '/includes/header.php';
                     <div style="font-size:0.74rem;color:var(--text-muted);"><?= e($qa['replied_at']) ?></div>
                   </div>
                 <?php elseif ($user && (int)$user['id'] === (int)$prop['owner_id']): ?>
-                  <form class="ownerReplyForm" data-qid="<?= (int)$qa['id'] ?>" style="display:flex;gap:6px;margin-top:6px;">
-                    <input type="text" class="form-control" placeholder="Reply to tenant..." style="font-size:0.84rem;" required>
+                  <form class="ownerReplyForm" data-qid="<?= (int)$qa['id'] ?>" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">
+                    <input type="text" class="form-control" placeholder="Reply to tenant..." style="font-size:0.84rem;flex:1;min-width:160px;" required>
                     <button type="submit" class="btn btn-forest btn-sm">Reply</button>
                   </form>
                 <?php else: ?>

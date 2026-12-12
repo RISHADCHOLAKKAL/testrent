@@ -14,10 +14,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'submi
     $chk->execute([$agrId, $uid]);
     if ($agr = $chk->fetch()) {
         $pdo->beginTransaction();
-        $pdo->prepare("UPDATE rental_agreements SET status = 'notice_period' WHERE id = ?")->execute([$agrId]);
-        $pdo->prepare("UPDATE tenants SET status = 'notice_period', notice_submitted_at = NOW(), expected_move_out_date = ?, notice_reason = ? WHERE agreement_id = ?")->execute([$expOut, $reason, $agrId]);
+        $pdo->prepare("UPDATE rental_agreements SET status = 'notice_period', notice_submitted_at = NOW(), expected_move_out_date = ?, notice_reason = ? WHERE id = ?")->execute([$expOut, $reason, $agrId]);
         $pdo->prepare("UPDATE properties SET lifecycle_status = 'NOTICE_PERIOD', expected_vacancy_date = ? WHERE id = ?")->execute([$expOut, $agr['property_id']]);
-        $pdo->prepare("INSERT INTO property_status_history (property_id, old_status, new_status, changed_by, reason) VALUES (?, 'OCCUPIED', 'NOTICE_PERIOD', ?, ?)")->execute([$agr['property_id'], $uid, 'Tenant submitted move-out notice for ' . $expOut]);
+        $pdo->prepare("INSERT INTO property_history_logs (property_id, event_type, actor_id, old_value, new_value, reason, effective_at) VALUES (?, 'status_change', ?, 'OCCUPIED', 'NOTICE_PERIOD', ?, NOW())")->execute([$agr['property_id'], $uid, 'Tenant submitted move-out notice for ' . $expOut]);
         $pdo->commit();
         add_notification($pdo, (int)$agr['owner_id'], 'notice', 'Move-Out Notice Submitted', $user['full_name'] . ' submitted a move-out notice for ' . $expOut, 'owner/agreements.php');
         flash_set('success', 'Move-out notice submitted. Property status is now NOTICE PERIOD.');

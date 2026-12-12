@@ -16,8 +16,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
 
 $settings = $pdo->query('SELECT * FROM system_settings ORDER BY setting_key ASC')->fetchAll();
 $autoMsgEnabled = get_system_setting($pdo, 'auto_message_on_property_taken', '1');
-$audits = $pdo->query('SELECT al.*, u.full_name AS admin_name FROM admin_audit_logs al LEFT JOIN users u ON u.id = al.admin_id ORDER BY al.created_at DESC LIMIT 30')->fetchAll();
-$mlLogs = $pdo->query('SELECT * FROM rent_prediction_logs ORDER BY created_at DESC LIMIT 15')->fetchAll();
+$audits = $pdo->query("SELECT al.*, al.action_or_status AS action, u.full_name AS admin_name FROM security_audit_logs al LEFT JOIN users u ON u.id = al.actor_id WHERE al.event_type = 'admin_action' ORDER BY al.created_at DESC LIMIT 30")->fetchAll();
+$mlLogs = $pdo->query("SELECT *, predicted_value AS predicted_rent FROM ml_logs WHERE log_type = 'rent_prediction' ORDER BY created_at DESC LIMIT 15")->fetchAll();
 
 $dashSection = 'admin';
 $activeMenu = 'audit';

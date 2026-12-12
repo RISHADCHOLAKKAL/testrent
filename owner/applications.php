@@ -33,8 +33,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $newPropStatus = ($app['listing_type'] === 'sale') ? 'SOLD_OUT' : 'OCCUPIED';
                 $pdo->prepare('UPDATE properties SET lifecycle_status = ? WHERE id = ?')->execute([$newPropStatus, $app['property_id']]);
-                $pdo->prepare('INSERT INTO property_status_history (property_id, old_status, new_status, changed_by, reason) VALUES (?, ?, ?, ?, ?)')
-                    ->execute([$app['property_id'], $app['lifecycle_status'], $newPropStatus, $uid, 'Application approved (' . $newPropStatus . ')']);
+                $pdo->prepare("INSERT INTO property_history_logs (property_id, event_type, actor_id, old_value, new_value, reason, effective_at) VALUES (?, 'status_change', ?, ?, ?, ?, NOW())")
+                    ->execute([$app['property_id'], $uid, $app['lifecycle_status'], $newPropStatus, 'Application approved (' . $newPropStatus . ')']);
 
                 $code = 'AGR-' . date('Y') . '-' . str_pad((string)$appId, 4, '0', STR_PAD_LEFT);
                 $startDate = $app['expected_move_in_date'] ?: date('Y-m-d');
@@ -45,9 +45,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "active", ?)
                 ')->execute([$code, $app['property_id'], $uid, $app['tenant_id'], $appId, $app['monthly_rent'], $app['advance_amount'], $app['advance_amount'], $startDate, $endDate, $app['property_rules'], $startDate]);
                 $agrId = (int)$pdo->lastInsertId();
-
-                $pdo->prepare('INSERT INTO tenants (agreement_id, property_id, user_id, move_in_date, status) VALUES (?, ?, ?, ?, "active")')
-                    ->execute([$agrId, $app['property_id'], $app['tenant_id'], $startDate]);
 
                 $month = date('Y-m', strtotime($startDate));
                 $dueDate = date('Y-m-05', strtotime($startDate));

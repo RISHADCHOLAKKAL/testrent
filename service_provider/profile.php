@@ -3,7 +3,7 @@ require_once __DIR__ . '/../config/config.php';
 $user = require_role('service_provider');
 $pdo = getDB();
 
-$cats = $pdo->query('SELECT name FROM service_categories WHERE is_active = 1 ORDER BY name ASC')->fetchAll(PDO::FETCH_COLUMN);
+$cats = $pdo->query("SELECT name FROM lookup_categories WHERE group_type = 'service_category' AND is_active = 1 ORDER BY name ASC")->fetchAll(PDO::FETCH_COLUMN);
 $spStmt = $pdo->prepare('SELECT * FROM service_providers WHERE user_id = ? LIMIT 1');
 $spStmt->execute([$user['id']]);
 $sp = $spStmt->fetch();

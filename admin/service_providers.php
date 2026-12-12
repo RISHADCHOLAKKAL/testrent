@@ -34,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($act === 'add_category') {
         $catName = trim($_POST['category_name'] ?? '');
         if ($catName !== '') {
-            $pdo->prepare('INSERT IGNORE INTO service_categories (name, is_active) VALUES (?, 1)')->execute([$catName]);
+            $pdo->prepare("INSERT IGNORE INTO lookup_categories (group_type, name, icon, category_group, is_active) VALUES ('service_category', ?, 'fa-tools', 'Service', 1)")->execute([$catName]);
             flash_set('success', 'Category added.');
         }
     }
@@ -42,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $providers = $pdo->query('SELECT * FROM service_providers ORDER BY created_at DESC')->fetchAll();
-$cats = $pdo->query('SELECT * FROM service_categories ORDER BY name ASC')->fetchAll();
+$cats = $pdo->query("SELECT * FROM lookup_categories WHERE group_type = 'service_category' ORDER BY name ASC")->fetchAll();
 
 $dashSection = 'admin';
 $activeMenu = 'service_providers';

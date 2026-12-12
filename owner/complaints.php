@@ -95,9 +95,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $cStmt->execute([$cid, $uid]);
         if ($c = $cStmt->fetch()) {
             accept_completed_service($pdo, $c);
-            $pdo->prepare('INSERT IGNORE INTO service_reviews (complaint_id, provider_id, owner_id, rating, review_text) VALUES (?, ?, ?, ?, ?)')
-                ->execute([$cid, $c['assigned_provider_id'], $uid, $rating, $revText]);
-            $pdo->prepare('UPDATE service_providers SET rating = (SELECT COALESCE(AVG(rating), 4.5) FROM service_reviews WHERE provider_id = ?) WHERE id = ?')
+            $pdo->prepare('UPDATE owner_complaints SET owner_rating = ?, owner_review = ?, reviewed_at = NOW() WHERE id = ? AND owner_id = ?')
+                ->execute([$rating, $revText, $cid, $uid]);
+            $pdo->prepare('UPDATE service_providers SET rating = (SELECT COALESCE(AVG(owner_rating), 4.5) FROM owner_complaints WHERE assigned_provider_id = ? AND owner_rating IS NOT NULL) WHERE id = ?')
                 ->execute([$c['assigned_provider_id'], $c['assigned_provider_id']]);
             flash_set('success', 'Completion accepted and review saved!');
         }
@@ -109,7 +109,7 @@ $myProps = $pdo->prepare('SELECT id, title FROM properties WHERE owner_id = ?');
 $myProps->execute([$uid]);
 $props = $myProps->fetchAll();
 
-$cats = $pdo->query('SELECT name FROM service_categories WHERE is_active = 1 ORDER BY name ASC')->fetchAll(PDO::FETCH_COLUMN);
+$cats = $pdo->query("SELECT name FROM lookup_categories WHERE group_type = 'service_category' AND is_active = 1 ORDER BY name ASC")->fetchAll(PDO::FETCH_COLUMN);
 $activeProviders = $pdo->query("SELECT id, name, category, district, locality, phone, user_id FROM service_providers WHERE approval_status = 'approved' AND is_active = 1 ORDER BY user_id IS NOT NULL DESC, category ASC, name ASC")->fetchAll();
 
 $ticketsStmt = $pdo->prepare('SELECT mt.*, p.title AS property_title, u.full_name AS tenant_name FROM maintenance_tickets mt JOIN properties p ON p.id = mt.property_id JOIN users u ON u.id = mt.tenant_id WHERE p.owner_id = ? ORDER BY mt.is_emergency DESC, mt.created_at DESC');
@@ -285,9 +285,7 @@ require_once ROOT_PATH . '/includes/header.php';
           $pStmt->execute([$c['id']]);
           $paid = $pStmt->fetch();
 
-          $rStmt = $pdo->prepare('SELECT * FROM service_reviews WHERE complaint_id = ? LIMIT 1');
-          $rStmt->execute([$c['id']]);
-          $rev = $rStmt->fetch();
+          $rev = !empty($c['owner_rating']) ? ['rating' => $c['owner_rating'], 'review_text' => $c['owner_review']] : null;
         ?>
           <div class="card">
             <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">

@@ -18,15 +18,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $wasExpired = (int)$prop['is_expired_hidden'] === 1;
             $nextExp = date('Y-m-d H:i:s', strtotime('+' . LISTING_EXPIRY_DAYS . ' days'));
             $pdo->prepare('UPDATE properties SET last_confirmed_at = NOW(), expires_at = ?, is_expired_hidden = 0 WHERE id = ?')->execute([$nextExp, $propId]);
-            $pdo->prepare('INSERT INTO property_availability_confirmations (property_id, confirmed_by, next_expiry_at, action_type) VALUES (?, ?, ?, ?)')
-                ->execute([$propId, $uid, $nextExp, $wasExpired ? 'reactivated' : 'confirmed']);
+            $pdo->prepare("INSERT INTO property_history_logs (property_id, event_type, actor_id, old_value, new_value, reason, effective_at) VALUES (?, 'availability_confirm', ?, NULL, ?, ?, ?)")
+                ->execute([$propId, $uid, $wasExpired ? 'reactivated' : 'confirmed', 'Owner confirmed 15-day availability', $nextExp]);
             flash_set('success', 'Listing availability confirmed for another 15 days!');
         } elseif ($action === 'change_status') {
             $newStatus = $_POST['lifecycle_status'] ?? 'AVAILABLE';
             if (isset(LIFECYCLE_STATUSES[$newStatus])) {
                 $pdo->prepare('UPDATE properties SET lifecycle_status = ? WHERE id = ?')->execute([$newStatus, $propId]);
-                $pdo->prepare('INSERT INTO property_status_history (property_id, old_status, new_status, changed_by, reason) VALUES (?, ?, ?, ?, ?)')
-                    ->execute([$propId, $prop['lifecycle_status'], $newStatus, $uid, trim($_POST['reason'] ?? 'Owner updated status')]);
+                $pdo->prepare("INSERT INTO property_history_logs (property_id, event_type, actor_id, old_value, new_value, reason, effective_at) VALUES (?, 'status_change', ?, ?, ?, ?, NOW())")
+                    ->execute([$propId, $uid, $prop['lifecycle_status'], $newStatus, trim($_POST['reason'] ?? 'Owner updated status')]);
 
                 $autoOn = isset($_POST['auto_message_option_present'])
                     ? !empty($_POST['auto_send_message'])
@@ -69,8 +69,12 @@ require_once ROOT_PATH . '/includes/header.php';
 <div class="dash-layout">
   <?php require_once ROOT_PATH . '/includes/dashboard_sidebar.php'; ?>
   <main class="dash-main">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-      <h2 style="margin:0;">My Properties</h2>
+    <div class="page-banner">
+      <div>
+        <span class="badge" style="background:rgba(255,255,255,0.16);color:#fff;margin-bottom:8px;"><i class="fas fa-home"></i> Portfolio Manager</span>
+        <h2>My Properties</h2>
+        <p>Manage availability confirmations, status updates, and auto-notifications.</p>
+      </div>
       <a href="<?= BASE_URL ?>/owner/add_property.php" class="btn btn-primary"><i class="fas fa-plus"></i> Add Property</a>
     </div>
 
@@ -82,9 +86,9 @@ require_once ROOT_PATH . '/includes/header.php';
           $st = LIFECYCLE_STATUSES[$p['lifecycle_status']] ?? ['label' => $p['lifecycle_status'], 'badge' => 'secondary'];
         ?>
           <div class="card">
-            <div style="display:flex;gap:14px;">
-              <img src="<?= e(property_image_url($p['primary_image'])) ?>" style="width:120px;height:95px;object-fit:cover;border-radius:8px;">
-              <div style="flex:1;">
+            <div class="prop-manage-head">
+              <img src="<?= e(property_image_url($p['primary_image'])) ?>" style="width:120px;height:95px;object-fit:cover;border-radius:8px;flex-shrink:0;">
+              <div style="flex:1;min-width:0;">
                 <span class="badge badge-<?= e($st['badge']) ?>"><?= e($st['label']) ?></span>
                 <?php if ($p['approval_status'] !== 'approved'): ?><span class="badge badge-warning"><?= ucfirst(e($p['approval_status'])) ?> Admin Review</span><?php endif; ?>
                 <?php if ($p['is_expired_hidden']): ?><span class="badge badge-danger">Expired / Hidden</span><?php endif; ?>

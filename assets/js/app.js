@@ -8,6 +8,7 @@ const SmartHome = {
   init() {
     this.initTheme();
     this.initNavToggle();
+    this.initStickyHeader();
     this.initCompareBar();
     this.initScrollReveal();
     this.initCounters();
@@ -15,17 +16,34 @@ const SmartHome = {
     this.registerSW();
   },
 
+  initStickyHeader() {
+    const nav = document.querySelector('.navbar');
+    if (!nav) return;
+    const onScroll = () => nav.classList.toggle('navbar--scrolled', window.scrollY > 10);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+  },
+
   initTheme() {
+    const applyMeta = (t) => {
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', t === 'dark' ? '#0E1813' : '#214E3D');
+    };
     const saved = localStorage.getItem('sh_theme') || 'light';
     document.documentElement.setAttribute('data-theme', saved);
+    applyMeta(saved);
     const btn = document.getElementById('themeToggle');
     if (btn) {
       btn.innerHTML = saved === 'dark' ? '<i class="fas fa-sun"></i>' : '<i class="fas fa-moon"></i>';
+      btn.title = saved === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode';
       btn.addEventListener('click', () => {
         const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
         document.documentElement.setAttribute('data-theme', cur);
         localStorage.setItem('sh_theme', cur);
+        applyMeta(cur);
         btn.innerHTML = cur === 'dark' ? '<i class="fas fa-sun"></i>' : '<i class="fas fa-moon"></i>';
+        btn.title = cur === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode';
+        window.dispatchEvent(new CustomEvent('sh:themechange', { detail: { theme: cur } }));
       });
     }
   },
@@ -39,10 +57,48 @@ const SmartHome = {
   initNavToggle() {
     const btn = document.getElementById('navToggle');
     const links = document.getElementById('navLinks');
-    if (btn && links) btn.addEventListener('click', () => links.classList.toggle('open'));
+    if (btn && links) {
+      btn.setAttribute('aria-expanded', 'false');
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isOpen = links.classList.toggle('open');
+        btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      });
+      links.querySelectorAll('a').forEach(a => {
+        a.addEventListener('click', () => {
+          links.classList.remove('open');
+          btn.setAttribute('aria-expanded', 'false');
+        });
+      });
+      document.addEventListener('click', (e) => {
+        if (links.classList.contains('open') && !links.contains(e.target) && !btn.contains(e.target)) {
+          links.classList.remove('open');
+          btn.setAttribute('aria-expanded', 'false');
+        }
+      });
+    }
     const sideBtn = document.getElementById('sideToggle');
     const side = document.getElementById('dashSidebar');
-    if (sideBtn && side) sideBtn.addEventListener('click', () => side.classList.toggle('open'));
+    if (sideBtn && side) {
+      sideBtn.setAttribute('aria-expanded', 'false');
+      sideBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isOpen = side.classList.toggle('open');
+        sideBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      });
+      document.addEventListener('click', (e) => {
+        if (window.innerWidth <= 1024 && side.classList.contains('open') && !side.contains(e.target) && !sideBtn.contains(e.target)) {
+          side.classList.remove('open');
+          sideBtn.setAttribute('aria-expanded', 'false');
+        }
+      });
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (links) links.classList.remove('open');
+        if (side) side.classList.remove('open');
+      }
+    });
   },
 
   initScrollReveal() {

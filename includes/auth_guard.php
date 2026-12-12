@@ -19,12 +19,7 @@ function current_user(): ?array
         return $cached;
     }
     $pdo = getDB();
-    $stmt = $pdo->prepare('
-        SELECT u.*, up.profile_photo, up.district, up.locality, up.occupation
-        FROM users u
-        LEFT JOIN user_profiles up ON up.user_id = u.id
-        WHERE u.id = ? LIMIT 1
-    ');
+    $stmt = $pdo->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
     $stmt->execute([$_SESSION['user_id']]);
     $user = $stmt->fetch();
 

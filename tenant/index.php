@@ -74,11 +74,17 @@ require_once ROOT_PATH . '/includes/header.php';
 <div class="dash-layout">
   <?php require_once ROOT_PATH . '/includes/dashboard_sidebar.php'; ?>
   <main class="dash-main">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
-      <h2 style="margin:0;">Welcome, <?= e($user['full_name']) ?></h2>
-      <div class="card" style="padding:10px 18px;display:flex;align-items:center;gap:12px;">
-        <span style="font-size:0.84rem;color:var(--text-muted);font-weight:700;">Tenant Trust Score:</span>
-        <strong style="font-size:1.25rem;color:var(--primary);" data-count="<?= (int)$trust['score'] ?>" data-suffix="/100">0/100</strong>
+    <div class="page-banner">
+      <div>
+        <span class="badge" style="background:rgba(255,255,255,0.16);color:#fff;margin-bottom:8px;"><i class="fas fa-home"></i> Tenant Portal</span>
+        <h2>Welcome, <?= e($user['full_name']) ?></h2>
+        <p>Track visits, digital applications, rent receipts, and curated property matches.</p>
+      </div>
+      <div style="background:rgba(255,255,255,0.14);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,0.22);border-radius:16px;padding:12px 18px;display:flex;align-items:center;gap:12px;">
+        <div>
+          <div style="font-size:0.72rem;text-transform:uppercase;letter-spacing:0.06em;color:#D5E2DB;font-weight:700;">Tenant Trust Score</div>
+          <strong style="font-size:1.35rem;color:#fff;" data-count="<?= (int)$trust['score'] ?>" data-suffix="/100">0/100</strong>
+        </div>
         <span class="badge badge-<?= e($trust['badge']) ?>"><?= e($trust['label']) ?></span>
       </div>
     </div>
@@ -93,19 +99,19 @@ require_once ROOT_PATH . '/includes/header.php';
     <div class="grid grid-4" style="margin-bottom:24px;">
       <div class="card stat-card">
         <div><div class="stat-lbl">Pending Rent</div><div class="stat-val"><?= format_inr($dueAmount) ?></div></div>
-        <div class="stat-icon" style="background:#fee2e2;color:#991b1b;"><i class="fas fa-rupee-sign"></i></div>
+        <div class="stat-icon" style="background:rgba(220,38,38,0.12);color:var(--danger);"><i class="fas fa-rupee-sign"></i></div>
       </div>
       <div class="card stat-card">
         <div><div class="stat-lbl">Active Visits</div><div class="stat-val"><?= $upcomingVisits ?></div></div>
-        <div class="stat-icon" style="background:#e0f2fe;color:#075985;"><i class="fas fa-calendar-check"></i></div>
+        <div class="stat-icon" style="background:rgba(2,132,199,0.12);color:var(--info);"><i class="fas fa-calendar-check"></i></div>
       </div>
       <div class="card stat-card">
         <div><div class="stat-lbl">Applications</div><div class="stat-val"><?= $totalApps ?></div></div>
-        <div class="stat-icon" style="background:#dcfce7;color:#166534;"><i class="fas fa-file-alt"></i></div>
+        <div class="stat-icon" style="background:rgba(33,122,75,0.14);color:var(--success);"><i class="fas fa-file-alt"></i></div>
       </div>
       <div class="card stat-card">
         <div><div class="stat-lbl">Saved Watchlist</div><div class="stat-val"><?= $totalFavs ?></div></div>
-        <div class="stat-icon" style="background:#fef3c7;color:#92400e;"><i class="fas fa-heart"></i></div>
+        <div class="stat-icon" style="background:rgba(240,106,78,0.14);color:var(--coral);"><i class="fas fa-heart"></i></div>
       </div>
     </div>
 

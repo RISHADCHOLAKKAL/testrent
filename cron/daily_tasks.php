@@ -31,7 +31,7 @@ $expStmt = $pdo->query("SELECT id, owner_id, title FROM properties WHERE is_expi
 $expiredCount = 0;
 foreach ($expStmt->fetchAll() as $ep) {
     $pdo->prepare('UPDATE properties SET is_expired_hidden = 1 WHERE id = ?')->execute([$ep['id']]);
-    $pdo->prepare("INSERT INTO property_availability_confirmations (property_id, confirmed_by, next_expiry_at, action_type) VALUES (?, ?, NOW(), 'auto_expired')")
+    $pdo->prepare("INSERT INTO property_history_logs (property_id, event_type, actor_id, old_value, new_value, reason, effective_at) VALUES (?, 'availability_confirm', ?, NULL, 'auto_expired', '15-day confirmation expired', NOW())")
         ->execute([$ep['id'], $ep['owner_id']]);
     add_notification(
         $pdo,

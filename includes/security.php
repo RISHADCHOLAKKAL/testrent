@@ -130,7 +130,7 @@ function add_notification(PDO $pdo, int $userId, string $type, string $title, st
 function log_audit(PDO $pdo, ?int $adminId, string $action, ?string $targetType = null, ?int $targetId = null, ?string $details = null): void
 {
     try {
-        $stmt = $pdo->prepare('INSERT INTO admin_audit_logs (admin_id, action, target_type, target_id, details, ip_address) VALUES (?, ?, ?, ?, ?, ?)');
+        $stmt = $pdo->prepare("INSERT INTO security_audit_logs (event_type, actor_id, action_or_status, target_type, target_id, details, ip_address) VALUES ('admin_action', ?, ?, ?, ?, ?, ?)");
         $stmt->execute([$adminId, $action, $targetType, $targetId, $details, get_client_ip()]);
     } catch (Throwable $e) {
         error_log('Audit log error: ' . $e->getMessage());

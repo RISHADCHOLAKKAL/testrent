@@ -9,7 +9,7 @@ $spId = (int)$sp->fetchColumn();
 
 $reviews = [];
 if ($spId) {
-    $st = $pdo->prepare('SELECT sr.*, oc.complaint_code, u.full_name AS owner_name FROM service_reviews sr JOIN owner_complaints oc ON oc.id = sr.complaint_id JOIN users u ON u.id = sr.owner_id WHERE sr.provider_id = ? ORDER BY sr.created_at DESC');
+    $st = $pdo->prepare('SELECT oc.owner_rating AS rating, oc.owner_review AS review_text, oc.reviewed_at AS created_at, oc.complaint_code, u.full_name AS owner_name FROM owner_complaints oc JOIN users u ON u.id = oc.owner_id WHERE oc.assigned_provider_id = ? AND oc.owner_rating IS NOT NULL ORDER BY oc.reviewed_at DESC');
     $st->execute([$spId]);
     $reviews = $st->fetchAll();
 }

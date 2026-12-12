@@ -4,7 +4,7 @@ $user = require_role('owner');
 $pdo = getDB();
 $uid = (int)$user['id'];
 
-$amenitiesList = $pdo->query('SELECT * FROM amenities ORDER BY name ASC')->fetchAll();
+$amenitiesList = $pdo->query("SELECT * FROM lookup_categories WHERE group_type = 'amenity' AND is_active = 1 ORDER BY name ASC")->fetchAll();
 $errors = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -144,8 +144,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
-            $pdo->prepare('INSERT INTO property_status_history (property_id, old_status, new_status, changed_by, reason) VALUES (?, NULL, ?, ?, ?)')
-                ->execute([$propId, $_POST['lifecycle_status'] ?? 'AVAILABLE', $uid, 'Initial listing submitted for admin review']);
+            $pdo->prepare("INSERT INTO property_history_logs (property_id, event_type, actor_id, old_value, new_value, reason, effective_at) VALUES (?, 'status_change', ?, NULL, ?, ?, NOW())")
+                ->execute([$propId, $uid, $_POST['lifecycle_status'] ?? 'AVAILABLE', 'Initial listing submitted for admin review']);
 
             $admins = $pdo->query("SELECT id FROM users WHERE role = 'admin'")->fetchAll(PDO::FETCH_COLUMN);
             foreach ($admins as $aid) {
@@ -209,7 +209,7 @@ require_once ROOT_PATH . '/includes/header.php';
         <div class="form-group"><label class="form-label">Advance Amount (₹)</label><input type="number" name="advance_amount" class="form-control" value="0"></div>
       </div>
       <div class="form-group">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
           <label class="form-label" style="margin:0;">Description *</label>
           <button type="button" id="aiWriteDescBtn" class="btn btn-accent btn-sm"><i class="fas fa-magic"></i> AI Auto-Write Description</button>
         </div>
