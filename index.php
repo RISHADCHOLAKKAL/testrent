@@ -5,7 +5,7 @@ require_once ROOT_PATH . '/classes/MLClient.php';
 $pdo = getDB();
 $user = current_user();
 if (!$user) {
-    redirect('landing_3d.php');
+    redirect('landing.php');
 }
 $userFavIds = [];
 if ($user) {

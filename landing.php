@@ -423,12 +423,12 @@ html, body {
       <!-- Left Narrative Card -->
       <div class="l3d-hud-left l3d-parallax-wrap" data-hud-parallax="0.8">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-          <span class="badge badge-success" id="storyBadge"><i class="fas fa-home"></i> Smart Home Kerala</span>
+          <span class="badge badge-success" id="storyBadge"><i class="fas fa-shield-alt"></i> Smart Home • Kerala</span>
           <span class="badge badge-info" id="storyPct">0%</span>
         </div>
         <h1 id="storyTitle">Verified Rentals &amp; Homes Across <span style="color:var(--coral);">Kerala</span></h1>
         <p id="storyDesc">
-          Explore KSEB-verified homes for rent or sale, book property tours, e-sign agreements, and check fair AI prices — all in one platform.
+          Discover KSEB &amp; KYC-verified houses, flats, and villas for rent or sale with transparent owner-direct listings.
         </p>
 
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
@@ -1197,16 +1197,16 @@ const pathCurve = new THREE.CatmullRomCurve3([
 ]);
 
 const entryCamCurve = new THREE.CatmullRomCurve3([
-  houseToIsland(0.0, 1.44, 2.75),
-  houseToIsland(0.0, 1.38, 1.62),
-  houseToIsland(-0.08, 1.44, 0.90),
-  houseToIsland(-0.30, 1.45, 0.28)
+  houseToIsland(0.10, 1.56, 2.85),
+  houseToIsland(0.14, 1.56, 1.48),
+  houseToIsland(0.76, 1.68, 0.32),
+  houseToIsland(0.58, 1.44, -0.36)
 ]);
 const entryLookCurve = new THREE.CatmullRomCurve3([
-  houseToIsland(0.0, 1.18, -0.45),
-  houseToIsland(-0.02, 1.20, -0.52),
-  houseToIsland(-0.05, 1.22, -0.60),
-  houseToIsland(-0.06, 1.20, -0.68)
+  houseToIsland(0.0, 1.24, -0.15),
+  houseToIsland(-0.04, 1.22, -0.32),
+  houseToIsland(-0.10, 1.18, -0.50),
+  houseToIsland(-0.16, 1.16, -0.62)
 ]);
 
 for (let i = 0; i <= 14; i++) {
@@ -1651,7 +1651,32 @@ const eyeDir = new THREE.Vector3();
 const phoneFaceMat = new THREE.Matrix4();
 const phoneFaceQuat = new THREE.Quaternion();
 const armQuat = new THREE.Quaternion();
+const boyWorldQuat = new THREE.Quaternion();
 const gripPos = new THREE.Vector3();
+const boyGuardPos = new THREE.Vector3();
+const guardDiff = new THREE.Vector3();
+const guardRight = new THREE.Vector3();
+
+function enforceBoyClearance(camVec) {
+  if (typeof boyBodyRoot === 'undefined') return;
+  const guards = [
+    { localY: 0.58, localZ: -0.02, minR: 0.42 },
+    { localY: 0.98, localZ: 0.0, minR: 0.34 }
+  ];
+  for (let i = 0; i < guards.length; i++) {
+    boyGuardPos.set(0, guards[i].localY, guards[i].localZ).applyMatrix4(boyBodyRoot.matrixWorld);
+    guardDiff.subVectors(camVec, boyGuardPos);
+    const dist = guardDiff.length();
+    if (dist < guards[i].minR) {
+      if (dist < 0.001) {
+        guardRight.set(-1, 0.25, 0).applyQuaternion(boyWorldQuat).normalize();
+        camVec.copy(boyGuardPos).addScaledVector(guardRight, guards[i].minR);
+      } else {
+        camVec.copy(boyGuardPos).addScaledVector(guardDiff.divideScalar(dist), guards[i].minR);
+      }
+    }
+  }
+}
 
 // Scroll position (0..1 of the 3D track) where the phone starts growing into the website
 const ZOOM_START = 0.70;
@@ -1774,10 +1799,10 @@ function updateStoryUI(p) {
   const step = zoomAmt > 0 ? 3 : (p < 0.28 ? 0 : (p < 0.56 ? 1 : 2));
 
   const chapters = [
-    ['<i class="fas fa-walking"></i> Act 1 • Floating Island', 'Verified Rentals &amp; Homes Across <span style="color:var(--coral);">Kerala</span>', 'Explore KSEB-verified homes for rent or sale, book property tours, e-sign agreements, and check fair AI prices — all in one platform.'],
-    ['<i class="fas fa-door-open"></i> Stepping Inside', 'Entering the <span style="color:var(--coral);">Kerala Home</span>', 'The front door opens smoothly into the sunlit veranda and cozy living room as we follow him inside.'],
-    ['<i class="fas fa-mobile-alt"></i> Inside Living Room', 'Checking Homes on <span style="color:var(--coral);">His Phone</span>', 'Standing inside the living room, he opens the Smart Home app on his phone to browse verified rentals and sales.'],
-    ['<i class="fas fa-rocket"></i> Inside Phone Screen', 'Entering <span style="color:var(--coral);">Smart Home</span>', 'His phone grows until you are inside the Smart Home website. Keep scrolling.']
+    ['<i class="fas fa-shield-alt"></i> Smart Home • Kerala', 'Verified Rentals &amp; Homes Across <span style="color:var(--coral);">Kerala</span>', 'Discover KSEB & KYC-verified houses, flats, and villas for rent or sale with transparent owner-direct listings.'],
+    ['<i class="fas fa-chart-line"></i> AI Fair Pricing &amp; Safety', 'ML-Powered Rent &amp; <span style="color:var(--coral);">Hazard Insights</span>', 'Compare fair market rent estimates trained on 25,000+ Kerala listings alongside flood, landslide, and air-quality risk checks.'],
+    ['<i class="fas fa-file-signature"></i> Seamless Rental Flow', 'Visits, E-Sign &amp; <span style="color:var(--coral);">Digital Renting</span>', 'Schedule property tours, apply online, sign digital agreements, split rent with roommates, and download monthly receipts.'],
+    ['<i class="fas fa-compass"></i> Explore Smart Home', 'Browse Available <span style="color:var(--coral);">Properties Now</span>', 'Search verified Kerala homes by district or name, compare listings side-by-side, or book trusted maintenance services.']
   ];
   storyBadge.innerHTML = chapters[step][0];
   storyTitle.innerHTML = chapters[step][1];
@@ -1941,7 +1966,8 @@ function animate() {
   const pathYaw = Math.atan2(lookAhead.x - lookFrom.x, lookAhead.z - lookFrom.z);
   const settleRaw = walkProgress < 0.48 ? 0 : Math.min(1, (walkProgress - 0.48) / 0.14);
   const settleEase = settleRaw * settleRaw * (3 - 2 * settleRaw);
-  let yawDelta = Math.PI - pathYaw;
+  const targetBoyYaw = Math.PI + houseYaw;
+  let yawDelta = targetBoyYaw - pathYaw;
   while (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
   while (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
   boyGroup.rotation.y = pathYaw + yawDelta * settleEase;
@@ -1949,25 +1975,26 @@ function animate() {
   const walkFade = walkProgress < 0.48 ? 1 : Math.max(0, 1 - (walkProgress - 0.48) / 0.10);
   const walkWeight = walkProgress < 0.02 ? 0 : walkFade * walkFade * (3 - 2 * walkFade);
   const stridePhase = walkPathProgress * 28.0;
-  const phoneDrawAmt = Math.max(0, Math.min(1, (walkProgress - 0.50) / 0.20));
+  const phoneDrawAmt = Math.max(0, Math.min(1, (walkProgress - 0.50) / 0.18));
   const phoneEase = phoneDrawAmt * phoneDrawAmt * (3 - 2 * phoneDrawAmt);
-  // Camera moves to the boy's own point of view, looking down at the phone in his hand
-  const povAmt = smooth((walkProgress - 0.52) / 0.16);
+  // Camera glides past his shoulder first (0.42..0.58), then arcs cleanly in front to look at the phone (0.58..0.70)
+  const povAmt = smooth((walkProgress - 0.58) / 0.12);
 
   const swing = Math.sin(stridePhase) * walkWeight;
   leftLeg.rotation.x = swing * 0.54;
   rightLeg.rotation.x = -swing * 0.54;
 
-  const targetLeftArmX = (swing * -0.46) * walkWeight + (-0.90 * phoneEase) * (1 - walkWeight);
-  const targetLeftArmZ = (-0.25 * phoneEase) * (1 - walkWeight);
+  const targetLeftArmX = (swing * -0.46) * walkWeight + (-0.82 * phoneEase) * (1 - walkWeight);
+  const targetLeftArmZ = (-0.22 * phoneEase) * (1 - walkWeight);
   leftArm.rotation.x += (targetLeftArmX - leftArm.rotation.x) * 0.15;
   leftArm.rotation.z += (targetLeftArmZ - leftArm.rotation.z) * 0.15;
 
   const drawDip = Math.sin(phoneDrawAmt * Math.PI) * 0.22;
-  const targetRightArmX = (swing * 0.46 - 0.12) * walkWeight + (-1.28 * phoneEase + drawDip) * (1 - walkWeight);
-  const targetRightArmZ = (0.28 * phoneEase) * (1 - walkWeight);
+  const targetRightArmX = (swing * 0.46 - 0.12) * walkWeight + (-1.48 * phoneEase + drawDip) * (1 - walkWeight);
+  const targetRightArmZ = (0.22 * phoneEase) * (1 - walkWeight);
   rightArm.rotation.x += (targetRightArmX - rightArm.rotation.x) * 0.15;
   rightArm.rotation.z += (targetRightArmZ - rightArm.rotation.z) * 0.15;
+  rightArm.position.z = 0.05 * phoneEase;
 
   boyBodyRoot.position.y = Math.abs(Math.cos(stridePhase)) * 0.065 * walkWeight + Math.sin(t * 2.1) * 0.008 * (1 - walkWeight);
   boyBodyRoot.rotation.z = swing * 0.075;
@@ -1980,24 +2007,27 @@ function animate() {
   boyHead.rotation.y += ((0.06 * phoneEase) - boyHead.rotation.y) * 0.12;
   boyHead.rotation.z += ((-0.04 * phoneEase) - boyHead.rotation.z) * 0.12;
 
-  phoneGroup.position.set(-0.08 * phoneEase, -0.30 - 0.04 * phoneEase, 0.02 + 0.06 * phoneEase);
+  phoneGroup.position.set(-0.08 * phoneEase, -0.32 - 0.06 * phoneEase, 0.02 + 0.10 * phoneEase);
   phoneGroup.rotation.set(-Math.PI / 2 + 0.20, Math.PI, 0);
   phoneGlowLight.intensity = 1.25 * phoneEase * (1 - 0.85 * povAmt);
-  // First-person view: keep only his hands (and the phone) so nothing blocks the screen
-  const bodyVisible = povAmt < 0.3;
+  // Keep full character visible while camera arcs around him; hide only once website fills the phone screen
+  const bodyVisible = zoomAmt < 0.08;
   boyBodyRoot.children.forEach(o => { if (o !== leftArm && o !== rightArm) o.visible = bodyVisible; });
   [leftArm, rightArm].forEach(arm => arm.children.forEach(o => {
     if (o !== phoneGroup && o !== rHand && o !== lHand) o.visible = bodyVisible;
   }));
+  rHand.visible = bodyVisible && povAmt < 0.72;
+  lHand.visible = bodyVisible && povAmt < 0.72;
   boyGroup.updateMatrixWorld(true);
+  boyGroup.getWorldQuaternion(boyWorldQuat);
   if (phoneEase > 0) {
-    // Screen tilts up and back toward his face (he faces the island's -z direction)
-    eyeDir.set(0, 0.66, 0.75).normalize().applyQuaternion(islandGroup.quaternion);
+    // Tilt phone screen cleanly back toward the boy's face along his facing axis (-Z in boy local space)
+    eyeDir.set(0, 0.48, -0.88).normalize().applyQuaternion(boyWorldQuat);
     phoneFaceQuat.setFromRotationMatrix(phoneFaceMat.lookAt(eyeDir, originVec, worldUpVec));
     rightArm.getWorldQuaternion(armQuat).invert();
     phoneGroup.quaternion.slerp(armQuat.multiply(phoneFaceQuat), phoneEase);
-    // Rest the lower half of the phone in his hand
-    gripPos.set(0, 0.075, 0.09).applyQuaternion(phoneGroup.quaternion).add(rHand.position);
+    // Rest the lower edge of the phone just ahead of his hand
+    gripPos.set(0, 0.055, -0.05).applyQuaternion(phoneGroup.quaternion).add(rHand.position);
     phoneGroup.position.lerp(gripPos, phoneEase);
     boyGroup.updateMatrixWorld(true);
   }
@@ -2051,15 +2081,16 @@ function animate() {
     phoneScreenNormal.set(0, 0, 1).applyQuaternion(phoneWorldQuat).normalize();
     phoneUpVec.set(0, 1, 0).applyQuaternion(phoneWorldQuat).normalize();
 
-    const povCam = phoneWorldPos.clone().addScaledVector(phoneScreenNormal, 0.56);
+    const povCam = phoneWorldPos.clone().addScaledVector(phoneScreenNormal, 0.28);
     desiredCamPos.lerp(povCam, povAmt);
-    desiredCamPos.y += Math.sin(povAmt * Math.PI) * 0.18;
     desiredLook.lerp(phoneWorldPos, povAmt);
     camera.up.lerp(phoneUpVec, povAmt).normalize();
   }
 
-  const follow = povAmt > 0 ? 0.2 : (walkProgress > 0.42 ? 0.16 : 0.09);
+  enforceBoyClearance(desiredCamPos);
+  const follow = povAmt > 0 ? 0.22 : (walkProgress > 0.42 ? 0.16 : 0.09);
   camera.position.lerp(desiredCamPos, follow);
+  enforceBoyClearance(camera.position);
   camLookTarget.lerp(desiredLook, povAmt > 0 ? follow : (walkProgress > 0.42 ? 0.16 : 0.10));
   camera.lookAt(camLookTarget);
 

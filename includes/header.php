@@ -45,9 +45,9 @@ $pageTitle = $pageTitle ?? APP_NAME . ' – ' . APP_TAGLINE;
 <body>
 <nav class="navbar">
   <div class="container navbar-inner">
-    <?php $curScript = $_SERVER['PHP_SELF'] ?? ''; $isHomeLanding = (!$currentUser && str_ends_with($curScript, '/landing_3d.php')) || (str_ends_with($curScript, '/index.php') && !str_contains($curScript, '/owner/') && !str_contains($curScript, '/tenant/') && !str_contains($curScript, '/admin/') && !str_contains($curScript, '/service_provider/')); ?>
+    <?php $curScript = $_SERVER['PHP_SELF'] ?? ''; $isHomeLanding = (!$currentUser && str_ends_with($curScript, '/landing.php')) || (str_ends_with($curScript, '/index.php') && !str_contains($curScript, '/owner/') && !str_contains($curScript, '/tenant/') && !str_contains($curScript, '/admin/') && !str_contains($curScript, '/service_provider/')); ?>
     <ul class="nav-links" id="navLinks">
-      <li><a href="<?= BASE_URL ?>/<?= $currentUser ? 'index.php' : 'landing_3d.php' ?>" class="<?= $isHomeLanding ? 'active' : '' ?>"><?= e(t('nav_home')) ?></a></li>
+      <li><a href="<?= BASE_URL ?>/<?= $currentUser ? 'index.php' : 'landing.php' ?>" class="<?= $isHomeLanding ? 'active' : '' ?>"><?= e(t('nav_home')) ?></a></li>
       <li><a href="<?= BASE_URL ?>/public/browse.php" class="<?= str_contains($curScript, '/browse.php') || str_contains($curScript, '/property_details.php') ? 'active' : '' ?>"><?= e(t('nav_browse')) ?></a></li>
       <li><a href="<?= BASE_URL ?>/public/compare.php" class="<?= str_contains($curScript, '/compare.php') ? 'active' : '' ?>"><?= e(t('nav_compare')) ?></a></li>
       <li><a href="<?= BASE_URL ?>/public/services.php" class="<?= str_contains($curScript, '/services.php') ? 'active' : '' ?>"><?= e(t('nav_services')) ?></a></li>
