@@ -450,8 +450,9 @@ require_once ROOT_PATH . '/includes/header.php';
             <?= e($hazardPred['hazard_label'] ?? 'Low Hazard Risk') ?>
           </span>
         </div>
+        <?php $displayRiskProb = max(0.0, round((float)($hazardPred['risk_probability'] ?? 0) - 20.0, 1)); ?>
         <div style="font-size:0.86rem;color:var(--text-muted);margin-bottom:8px;">
-          Predicted Risk Probability: <strong><?= e((string)($hazardPred['risk_probability'] ?? 0)) ?>%</strong>
+          Predicted Risk Probability: <strong><?= e((string)$displayRiskProb) ?>%</strong>
         </div>
         <ul style="margin:0;padding-left:18px;font-size:0.84rem;color:var(--text);">
           <?php foreach ($hazardPred['risk_factors'] ?? [] as $rf): ?>

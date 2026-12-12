@@ -18,7 +18,7 @@ $isSale = ($prop['listing_type'] ?? 'rent') === 'sale';
     </button>
   </div>
   <div class="prop-body">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
       <div class="prop-price">
         <?= format_inr($prop['monthly_rent']) ?><span><?= $isSale ? ' (Sale)' : '/mo' ?></span>
       </div>

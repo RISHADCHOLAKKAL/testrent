@@ -75,15 +75,15 @@ require_once ROOT_PATH . '/includes/header.php';
   <?php require_once ROOT_PATH . '/includes/dashboard_sidebar.php'; ?>
   <main class="dash-main">
     <div class="page-banner">
-      <div>
+      <div style="min-width:0;flex:1;">
         <span class="badge" style="background:rgba(255,255,255,0.16);color:#fff;margin-bottom:8px;"><i class="fas fa-home"></i> Tenant Portal</span>
         <h2>Welcome, <?= e($user['full_name']) ?></h2>
         <p>Track visits, digital applications, rent receipts, and curated property matches.</p>
       </div>
-      <div style="background:rgba(255,255,255,0.14);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,0.22);border-radius:16px;padding:12px 18px;display:flex;align-items:center;gap:12px;">
+      <div class="trust-banner-card">
         <div>
-          <div style="font-size:0.72rem;text-transform:uppercase;letter-spacing:0.06em;color:#D5E2DB;font-weight:700;">Tenant Trust Score</div>
-          <strong style="font-size:1.35rem;color:#fff;" data-count="<?= (int)$trust['score'] ?>" data-suffix="/100">0/100</strong>
+          <div class="trust-banner-label">Tenant Trust Score</div>
+          <strong class="trust-banner-score" data-count="<?= (int)$trust['score'] ?>" data-suffix="/100"><?= (int)$trust['score'] ?>/100</strong>
         </div>
         <span class="badge badge-<?= e($trust['badge']) ?>"><?= e($trust['label']) ?></span>
       </div>
@@ -98,33 +98,51 @@ require_once ROOT_PATH . '/includes/header.php';
 
     <div class="grid grid-4" style="margin-bottom:24px;">
       <div class="card stat-card">
-        <div><div class="stat-lbl">Pending Rent</div><div class="stat-val"><?= format_inr($dueAmount) ?></div></div>
+        <div style="min-width:0;"><div class="stat-lbl">Pending Rent</div><div class="stat-val"><?= format_inr($dueAmount) ?></div></div>
         <div class="stat-icon" style="background:rgba(220,38,38,0.12);color:var(--danger);"><i class="fas fa-rupee-sign"></i></div>
       </div>
       <div class="card stat-card">
-        <div><div class="stat-lbl">Active Visits</div><div class="stat-val"><?= $upcomingVisits ?></div></div>
+        <div style="min-width:0;"><div class="stat-lbl">Active Visits</div><div class="stat-val"><?= $upcomingVisits ?></div></div>
         <div class="stat-icon" style="background:rgba(2,132,199,0.12);color:var(--info);"><i class="fas fa-calendar-check"></i></div>
       </div>
       <div class="card stat-card">
-        <div><div class="stat-lbl">Applications</div><div class="stat-val"><?= $totalApps ?></div></div>
+        <div style="min-width:0;"><div class="stat-lbl">Applications</div><div class="stat-val"><?= $totalApps ?></div></div>
         <div class="stat-icon" style="background:rgba(33,122,75,0.14);color:var(--success);"><i class="fas fa-file-alt"></i></div>
       </div>
       <div class="card stat-card">
-        <div><div class="stat-lbl">Saved Watchlist</div><div class="stat-val"><?= $totalFavs ?></div></div>
+        <div style="min-width:0;"><div class="stat-lbl">Saved Watchlist</div><div class="stat-val"><?= $totalFavs ?></div></div>
         <div class="stat-icon" style="background:rgba(240,106,78,0.14);color:var(--coral);"><i class="fas fa-heart"></i></div>
       </div>
     </div>
 
     <?php if ($agreement): ?>
       <div class="card" style="margin-bottom:24px;border-left:4px solid var(--primary);">
-        <h3 style="margin-top:0;">Current Tenancy: <?= e($agreement['property_title']) ?></h3>
-        <p style="margin:6px 0;font-size:0.92rem;">
-          <strong>Agreement:</strong> <?= e($agreement['agreement_code']) ?> |
-          <strong>Monthly Rent:</strong> <?= format_inr($agreement['monthly_rent']) ?> |
-          <strong>Status:</strong> <span class="badge badge-info"><?= e($agreement['status']) ?></span> |
-          <strong>Valid Until:</strong> <?= e($agreement['end_date']) ?>
-        </p>
-        <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;">
+        <div class="tenancy-card-head">
+          <div>
+            <span class="section-kicker"><i class="fas fa-key"></i> Active Lease</span>
+            <h3 style="margin:4px 0 0;">Current Tenancy: <?= e($agreement['property_title']) ?></h3>
+          </div>
+          <span class="badge badge-info"><?= e(strtoupper(str_replace('_', ' ', $agreement['status']))) ?></span>
+        </div>
+        <div class="tenancy-meta-grid">
+          <div class="tenancy-meta-item">
+            <span class="tenancy-meta-lbl">Agreement</span>
+            <strong><?= e($agreement['agreement_code']) ?></strong>
+          </div>
+          <div class="tenancy-meta-item">
+            <span class="tenancy-meta-lbl">Monthly Rent</span>
+            <strong style="color:var(--primary);"><?= format_inr($agreement['monthly_rent']) ?></strong>
+          </div>
+          <div class="tenancy-meta-item">
+            <span class="tenancy-meta-lbl">Location</span>
+            <strong><?= e($agreement['locality']) ?>, <?= e($agreement['district']) ?></strong>
+          </div>
+          <div class="tenancy-meta-item">
+            <span class="tenancy-meta-lbl">Valid Until</span>
+            <strong><?= e($agreement['end_date']) ?></strong>
+          </div>
+        </div>
+        <div class="tenancy-actions">
           <a href="<?= BASE_URL ?>/tenant/rent.php" class="btn btn-primary btn-sm">Pay / View Rent</a>
           <a href="<?= BASE_URL ?>/tenant/roommates.php" class="btn btn-accent btn-sm">Roommate Split</a>
           <a href="<?= BASE_URL ?>/tenant/maintenance.php" class="btn btn-outline btn-sm">Raise Maintenance Ticket</a>
@@ -136,15 +154,17 @@ require_once ROOT_PATH . '/includes/header.php';
     <?php if (!empty($eligibleVisitedProps)): ?>
       <div class="card" style="margin-bottom:24px;border-left:4px solid var(--coral);">
         <h3 style="margin-top:0;"><i class="fas fa-lightbulb" style="color:var(--coral);"></i> Recently Visited Properties — Ready to Apply</h3>
-        <div style="display:grid;gap:8px;">
+        <div style="display:grid;gap:10px;">
           <?php foreach ($eligibleVisitedProps as $ev): ?>
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:8px 10px;border-radius:8px;background:var(--bg-soft);">
-              <div>
-                <strong><?= e($ev['property_title']) ?></strong>
-                <span class="badge badge-<?= $ev['visit_status'] === 'completed' ? 'success' : 'info' ?>" style="margin-left:6px;">Visit <?= e($ev['visit_status']) ?></span>
-                <div style="font-size:0.82rem;color:var(--text-muted);"><?= e($ev['locality']) ?>, <?= e($ev['district']) ?> &bull; <?= format_inr($ev['monthly_rent']) ?>/mo &bull; Visited: <?= e($ev['visit_date']) ?></div>
+            <div class="visited-apply-row">
+              <div style="min-width:0;flex:1;">
+                <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">
+                  <strong><?= e($ev['property_title']) ?></strong>
+                  <span class="badge badge-<?= $ev['visit_status'] === 'completed' ? 'success' : 'info' ?>">Visit <?= e($ev['visit_status']) ?></span>
+                </div>
+                <div style="font-size:0.82rem;color:var(--text-muted);margin-top:3px;"><?= e($ev['locality']) ?>, <?= e($ev['district']) ?> &bull; <?= format_inr($ev['monthly_rent']) ?>/mo &bull; Visited: <?= e($ev['visit_date']) ?></div>
               </div>
-              <a href="<?= BASE_URL ?>/tenant/apply.php?property_id=<?= (int)$ev['property_id'] ?>&amp;visit_id=<?= (int)$ev['visit_id'] ?>" class="btn btn-primary btn-sm">
+              <a href="<?= BASE_URL ?>/tenant/apply.php?property_id=<?= (int)$ev['property_id'] ?>&amp;visit_id=<?= (int)$ev['visit_id'] ?>" class="btn btn-primary btn-sm visited-apply-btn">
                 <i class="fas fa-file-signature"></i> Apply for Rental
               </a>
             </div>
@@ -153,7 +173,10 @@ require_once ROOT_PATH . '/includes/header.php';
       </div>
     <?php endif; ?>
 
-    <h3>Recommended For You</h3>
+    <div class="rf-section-head" style="margin-bottom:16px;">
+      <h3>Recommended For You</h3>
+      <a href="<?= BASE_URL ?>/public/browse.php" class="btn btn-outline btn-sm">Browse All &rarr;</a>
+    </div>
     <div class="grid grid-3">
       <?php foreach ($recommended as $prop): ?>
         <?php include ROOT_PATH . '/includes/property_card.php'; ?>

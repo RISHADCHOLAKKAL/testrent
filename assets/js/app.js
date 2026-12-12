@@ -9,6 +9,7 @@ const SmartHome = {
     this.initTheme();
     this.initNavToggle();
     this.initStickyHeader();
+    this.initTopNotifs();
     this.initCompareBar();
     this.initScrollReveal();
     this.initCounters();
@@ -57,47 +58,66 @@ const SmartHome = {
   initNavToggle() {
     const btn = document.getElementById('navToggle');
     const links = document.getElementById('navLinks');
-    if (btn && links) {
+    const side = document.getElementById('dashSidebar');
+    const sideClose = document.getElementById('sideCloseBtn');
+    const backdrop = document.getElementById('navBackdrop');
+
+    const closeAll = () => {
+      if (links) links.classList.remove('open');
+      if (side) side.classList.remove('open');
+      if (backdrop) backdrop.classList.remove('open');
+      document.body.classList.remove('nav-drawer-open');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    };
+
+    if (btn) {
       btn.setAttribute('aria-expanded', 'false');
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        const isOpen = links.classList.toggle('open');
-        btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        const useDrawer = Boolean(side && window.innerWidth <= 1024);
+        const target = useDrawer ? side : links;
+        if (!target) return;
+        const willOpen = !target.classList.contains('open');
+        closeAll();
+        if (willOpen) {
+          target.classList.add('open');
+          if (backdrop) backdrop.classList.add('open');
+          document.body.classList.add('nav-drawer-open');
+          btn.setAttribute('aria-expanded', 'true');
+        }
       });
-      links.querySelectorAll('a').forEach(a => {
+    }
+
+    if (sideClose) {
+      sideClose.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeAll();
+      });
+    }
+    if (backdrop) {
+      backdrop.addEventListener('click', closeAll);
+    }
+    if (links) {
+      links.querySelectorAll('a').forEach(a => a.addEventListener('click', closeAll));
+    }
+    if (side) {
+      side.querySelectorAll('a').forEach(a => {
         a.addEventListener('click', () => {
-          links.classList.remove('open');
-          btn.setAttribute('aria-expanded', 'false');
+          if (window.innerWidth <= 1024) closeAll();
         });
       });
-      document.addEventListener('click', (e) => {
-        if (links.classList.contains('open') && !links.contains(e.target) && !btn.contains(e.target)) {
-          links.classList.remove('open');
-          btn.setAttribute('aria-expanded', 'false');
-        }
-      });
     }
-    const sideBtn = document.getElementById('sideToggle');
-    const side = document.getElementById('dashSidebar');
-    if (sideBtn && side) {
-      sideBtn.setAttribute('aria-expanded', 'false');
-      sideBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const isOpen = side.classList.toggle('open');
-        sideBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-      });
-      document.addEventListener('click', (e) => {
-        if (window.innerWidth <= 1024 && side.classList.contains('open') && !side.contains(e.target) && !sideBtn.contains(e.target)) {
-          side.classList.remove('open');
-          sideBtn.setAttribute('aria-expanded', 'false');
-        }
-      });
-    }
+    document.addEventListener('click', (e) => {
+      const openNav = (links && links.classList.contains('open')) || (side && side.classList.contains('open'));
+      if (!openNav) return;
+      if ((links && links.contains(e.target)) || (side && side.contains(e.target)) || (btn && btn.contains(e.target))) return;
+      closeAll();
+    });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        if (links) links.classList.remove('open');
-        if (side) side.classList.remove('open');
-      }
+      if (e.key === 'Escape') closeAll();
+    });
+    window.addEventListener('resize', () => {
+      if (window.innerWidth > 1024) closeAll();
     });
   },
 
@@ -149,6 +169,81 @@ const SmartHome = {
     });
   },
 
+  initTopNotifs() {
+    const stack = document.getElementById('topNotifStack');
+    if (!stack) return;
+
+    const decrementBadge = () => {
+      const badge = document.getElementById('navNotifBadge');
+      if (!badge) return;
+      const cur = parseInt(badge.textContent || '0', 10);
+      if (cur <= 1) badge.remove();
+      else badge.textContent = String(cur - 1);
+    };
+
+    stack.querySelectorAll('.top-notif-card').forEach((card, idx) => {
+      const baseDelay = parseInt(card.dataset.autoHide || '4500', 10) + idx * 450;
+      let remaining = baseDelay;
+      let startedAt = Date.now();
+      let timerId = null;
+
+      card.style.setProperty('--notif-duration', `${baseDelay}ms`);
+
+      const hideCard = (markRead) => {
+        if (card.dataset.closing === '1') return;
+        card.dataset.closing = '1';
+        clearTimeout(timerId);
+        card.classList.add('is-hiding');
+
+        if (markRead && card.dataset.notifId && card.dataset.dismissUrl) {
+          const body = new URLSearchParams({
+            csrf_token: this.csrfToken,
+            action: 'dismiss_one',
+            notif_id: card.dataset.notifId,
+            ajax: '1'
+          });
+          fetch(card.dataset.dismissUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body.toString()
+          }).catch(() => {});
+          decrementBadge();
+        }
+
+        setTimeout(() => {
+          card.remove();
+          if (stack.children.length === 0) stack.remove();
+        }, 280);
+      };
+
+      const startTimer = (ms) => {
+        clearTimeout(timerId);
+        startedAt = Date.now();
+        timerId = setTimeout(() => hideCard(false), Math.max(800, ms));
+      };
+
+      const pauseTimer = () => {
+        clearTimeout(timerId);
+        remaining = Math.max(1200, remaining - (Date.now() - startedAt));
+        card.classList.add('is-paused');
+      };
+
+      const resumeTimer = () => {
+        card.classList.remove('is-paused');
+        startTimer(remaining);
+      };
+
+      const closeBtn = card.querySelector('[data-notif-close]');
+      if (closeBtn) {
+        closeBtn.addEventListener('click', () => hideCard(true));
+      }
+
+      card.addEventListener('mouseenter', pauseTimer);
+      card.addEventListener('mouseleave', resumeTimer);
+      startTimer(remaining);
+    });
+  },
+
   toast(message) {
     let container = document.getElementById('toastContainer');
     if (!container) {
@@ -161,7 +256,10 @@ const SmartHome = {
     item.className = 'toast-item';
     item.textContent = message;
     container.appendChild(item);
-    setTimeout(() => item.remove(), 3400);
+    setTimeout(() => {
+      item.classList.add('is-hiding');
+      setTimeout(() => item.remove(), 260);
+    }, 3400);
   },
 
   confetti() {

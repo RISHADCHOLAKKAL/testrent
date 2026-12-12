@@ -4,6 +4,9 @@ require_once ROOT_PATH . '/classes/MLClient.php';
 
 $pdo = getDB();
 $user = current_user();
+if (!$user) {
+    redirect('landing_3d.php');
+}
 $userFavIds = [];
 if ($user) {
     $fStmt = $pdo->prepare('SELECT property_id FROM favorites WHERE user_id = ?');

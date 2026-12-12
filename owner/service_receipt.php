@@ -34,17 +34,19 @@ require_once ROOT_PATH . '/includes/header.php';
   <div class="card" style="padding:32px;border:2px solid var(--primary);">
     <h2 style="margin:0;color:var(--primary);">SERVICE PAYMENT RECEIPT</h2>
     <div style="font-size:0.86rem;color:var(--text-muted);margin-bottom:18px;">Receipt No: <strong><?= e($rec['receipt_number']) ?></strong> &bull; Paid At: <?= e($rec['paid_at']) ?></div>
-    <table class="data-table">
-      <tbody>
-        <tr><th>Complaint Code</th><td><?= e($rec['complaint_code']) ?> (<?= e($rec['category']) ?>)</td></tr>
-        <tr><th>Property</th><td><?= e($rec['property_title']) ?></td></tr>
-        <tr><th>Owner</th><td><?= e($rec['owner_name']) ?></td></tr>
-        <tr><th>Service Provider</th><td><?= e($rec['provider_name']) ?> (<?= e($rec['provider_phone']) ?>)</td></tr>
-        <tr><th>Razorpay Order ID</th><td><code><?= e($rec['razorpay_order_id']) ?></code></td></tr>
-        <tr><th>Razorpay Payment ID</th><td><code><?= e($rec['razorpay_payment_id']) ?></code></td></tr>
-        <tr><th>Amount Paid</th><td><strong style="font-size:1.2rem;color:var(--success);"><?= format_inr($rec['amount']) ?></strong></td></tr>
-      </tbody>
-    </table>
+    <div class="table-wrap">
+      <table class="data-table">
+        <tbody>
+          <tr><th>Complaint Code</th><td><?= e($rec['complaint_code']) ?> (<?= e($rec['category']) ?>)</td></tr>
+          <tr><th>Property</th><td><?= e($rec['property_title']) ?></td></tr>
+          <tr><th>Owner</th><td><?= e($rec['owner_name']) ?></td></tr>
+          <tr><th>Service Provider</th><td><?= e($rec['provider_name']) ?> (<?= e($rec['provider_phone']) ?>)</td></tr>
+          <tr><th>Razorpay Order ID</th><td><code><?= e($rec['razorpay_order_id']) ?></code></td></tr>
+          <tr><th>Razorpay Payment ID</th><td><code><?= e($rec['razorpay_payment_id']) ?></code></td></tr>
+          <tr><th>Amount Paid</th><td><strong style="font-size:1.2rem;color:var(--success);"><?= format_inr($rec['amount']) ?></strong></td></tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 </div>
 <?php require_once ROOT_PATH . '/includes/footer.php'; ?>

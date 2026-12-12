@@ -75,14 +75,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $prof = $user;
 
-$sessions = $pdo->prepare('SELECT * FROM user_sessions WHERE user_id = ? AND is_revoked = 0 ORDER BY last_activity DESC LIMIT 10');
-$sessions->execute([$uid]);
-$activeSessions = $sessions->fetchAll();
-
-$logins = $pdo->prepare("SELECT *, action_or_status AS status FROM security_audit_logs WHERE actor_id = ? AND event_type = 'login' ORDER BY created_at DESC LIMIT 10");
-$logins->execute([$uid]);
-$loginHist = $logins->fetchAll();
-
 $dashSection = match ($user['role']) {
     'admin' => 'admin',
     'service_provider' => 'service_provider',
@@ -197,31 +189,6 @@ require_once ROOT_PATH . '/includes/header.php';
           </form>
         </div>
 
-        <div class="card" style="margin-bottom:22px;">
-          <h3 style="margin-top:0;">Active Sessions</h3>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead><tr><th>IP</th><th>Last Active</th><th>Action</th></tr></thead>
-              <tbody>
-                <?php foreach ($activeSessions as $s): ?>
-                  <tr>
-                    <td><?= e($s['ip_address']) ?><?= $s['session_id'] === session_id() ? ' <span class="badge badge-success">Current</span>' : '' ?></td>
-                    <td><?= e($s['last_activity']) ?></td>
-                    <td>
-                      <form method="POST" style="display:inline;">
-                        <?= csrf_field() ?>
-                        <input type="hidden" name="action" value="revoke_session">
-                        <input type="hidden" name="session_row_id" value="<?= (int)$s['id'] ?>">
-                        <button type="submit" class="btn btn-danger btn-sm">Revoke</button>
-                      </form>
-                    </td>
-                  </tr>
-                <?php endforeach; ?>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
         <div class="card">
           <h3 style="margin-top:0;">Account Deletion</h3>
           <p style="font-size:0.86rem;color:var(--text-muted);">Need to close your account? Submit a deletion request for admin review.</p>
@@ -231,25 +198,6 @@ require_once ROOT_PATH . '/includes/header.php';
             <button type="submit" class="btn btn-outline btn-sm" style="color:var(--danger);border-color:var(--danger);">Request Account Deletion</button>
           </form>
         </div>
-      </div>
-    </div>
-
-    <div class="card" style="margin-top:22px;">
-      <h3 style="margin-top:0;">Recent Login History</h3>
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead><tr><th>Date &amp; Time</th><th>IP Address</th><th>Status</th><th>Browser</th></tr></thead>
-          <tbody>
-            <?php foreach ($loginHist as $lh): ?>
-              <tr>
-                <td><?= e($lh['created_at']) ?></td>
-                <td><?= e($lh['ip_address']) ?></td>
-                <td><span class="badge badge-<?= $lh['status']==='success'?'success':'danger' ?>"><?= e($lh['status']) ?></span></td>
-                <td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><?= e($lh['user_agent']) ?></td>
-              </tr>
-            <?php endforeach; ?>
-          </tbody>
-        </table>
       </div>
     </div>
   </main>

@@ -951,27 +951,29 @@ require_once ROOT_PATH . '/includes/header.php';
               <div style="font-size:0.84rem;color:var(--text-muted);">Station House Officer, Local Police Station, <?= e($selectedPv['district']) ?> District</div>
             </div>
 
-            <table class="data-table">
-              <tbody>
-                <tr><th>1. Landlord / Owner Name</th><td><?= e($user['full_name']) ?> (Mobile: <?= e($user['mobile']) ?>)</td></tr>
-                <tr><th>2. Rented Property Address</th><td><?= e($selectedPv['property_title']) ?>, <?= e($selectedPv['full_address']) ?>, <?= e($selectedPv['locality']) ?>, <?= e($selectedPv['district']) ?> – <?= e($selectedPv['pincode']) ?></td></tr>
-                <tr><th>3. Tenant Full Name</th><td><?= e($selectedPv['tenant_name']) ?></td></tr>
-                <tr><th>4. Tenant Contact</th><td>Mobile: <?= e($selectedPv['tenant_mobile']) ?> | Email: <?= e($selectedPv['tenant_email']) ?></td></tr>
-                <tr><th>5. Occupation / Workplace</th><td><?= e($selectedPv['tenant_occupation'] ?: 'Submitted in application') ?></td></tr>
-                <tr><th>6. Permanent Address</th><td><?= e($selectedPv['tenant_perm_address'] ?: 'As per ID Proof') ?></td></tr>
-                <tr><th>7. Co-Occupants / Family</th><td><?= e($selectedPv['family_or_roommate_details'] ?: 'None declared') ?></td></tr>
-                <tr><th>8. Emergency Contact</th><td><?= e($selectedPv['emergency_contact_name'] ?: '-') ?> (<?= e($selectedPv['emergency_contact_phone'] ?: '-') ?>)</td></tr>
-                <tr><th>9. Lease Period</th><td><?= e($selectedPv['start_date']) ?> to <?= e($selectedPv['end_date']) ?> (Ref: <?= e($selectedPv['agreement_code']) ?>)</td></tr>
-                <tr><th>10. Attached ID Proof</th><td>
-                  <?php if ($selectedPv['id_document_path']): ?>
-                    <a href="<?= BASE_URL . '/' . e($selectedPv['id_document_path']) ?>" target="_blank" class="no-print">View Submitted ID Proof</a>
-                    <span class="print-only">Attached with submission</span>
-                  <?php else: ?>
-                    To be attached manually
-                  <?php endif; ?>
-                </td></tr>
-              </tbody>
-            </table>
+            <div class="table-wrap">
+              <table class="data-table">
+                <tbody>
+                  <tr><th>1. Landlord / Owner Name</th><td><?= e($user['full_name']) ?> (Mobile: <?= e($user['mobile']) ?>)</td></tr>
+                  <tr><th>2. Rented Property Address</th><td><?= e($selectedPv['property_title']) ?>, <?= e($selectedPv['full_address']) ?>, <?= e($selectedPv['locality']) ?>, <?= e($selectedPv['district']) ?> – <?= e($selectedPv['pincode']) ?></td></tr>
+                  <tr><th>3. Tenant Full Name</th><td><?= e($selectedPv['tenant_name']) ?></td></tr>
+                  <tr><th>4. Tenant Contact</th><td>Mobile: <?= e($selectedPv['tenant_mobile']) ?> | Email: <?= e($selectedPv['tenant_email']) ?></td></tr>
+                  <tr><th>5. Occupation / Workplace</th><td><?= e($selectedPv['tenant_occupation'] ?: 'Submitted in application') ?></td></tr>
+                  <tr><th>6. Permanent Address</th><td><?= e($selectedPv['tenant_perm_address'] ?: 'As per ID Proof') ?></td></tr>
+                  <tr><th>7. Co-Occupants / Family</th><td><?= e($selectedPv['family_or_roommate_details'] ?: 'None declared') ?></td></tr>
+                  <tr><th>8. Emergency Contact</th><td><?= e($selectedPv['emergency_contact_name'] ?: '-') ?> (<?= e($selectedPv['emergency_contact_phone'] ?: '-') ?>)</td></tr>
+                  <tr><th>9. Lease Period</th><td><?= e($selectedPv['start_date']) ?> to <?= e($selectedPv['end_date']) ?> (Ref: <?= e($selectedPv['agreement_code']) ?>)</td></tr>
+                  <tr><th>10. Attached ID Proof</th><td>
+                    <?php if ($selectedPv['id_document_path']): ?>
+                      <a href="<?= BASE_URL . '/' . e($selectedPv['id_document_path']) ?>" target="_blank" class="no-print">View Submitted ID Proof</a>
+                      <span class="print-only">Attached with submission</span>
+                    <?php else: ?>
+                      To be attached manually
+                    <?php endif; ?>
+                  </td></tr>
+                </tbody>
+              </table>
+            </div>
 
             <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-top:36px;font-size:0.9rem;">
               <div>Date: <?= date('d-m-Y') ?><br>Place: <?= e($selectedPv['locality']) ?></div>

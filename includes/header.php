@@ -1,16 +1,13 @@
 <?php
 /**
- * Shared Header & Navigation Bar (GreenNest v2.0 + PWA + Dark Mode + EN/ML)
+ * Shared Header & Navigation Bar (GreenNest v2.0 + PWA + Dark Mode)
  */
 $currentUser = current_user();
 $unreadNotif = $currentUser ? get_unread_notifications_count((int)$currentUser['id']) : 0;
 $pageTitle = $pageTitle ?? APP_NAME . ' – ' . APP_TAGLINE;
-$curLang = current_lang();
-$otherLang = $curLang === 'en' ? 'ml' : 'en';
-$langUrl = strtok($_SERVER['REQUEST_URI'] ?? '', '?') . '?' . http_build_query(array_merge($_GET, ['lang' => $otherLang]));
 ?>
 <!DOCTYPE html>
-<html lang="<?= e($curLang) ?>">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -48,9 +45,9 @@ $langUrl = strtok($_SERVER['REQUEST_URI'] ?? '', '?') . '?' . http_build_query(a
 <body>
 <nav class="navbar">
   <div class="container navbar-inner">
-    <?php $curScript = $_SERVER['PHP_SELF'] ?? ''; ?>
+    <?php $curScript = $_SERVER['PHP_SELF'] ?? ''; $isHomeLanding = (!$currentUser && str_ends_with($curScript, '/landing_3d.php')) || (str_ends_with($curScript, '/index.php') && !str_contains($curScript, '/owner/') && !str_contains($curScript, '/tenant/') && !str_contains($curScript, '/admin/') && !str_contains($curScript, '/service_provider/')); ?>
     <ul class="nav-links" id="navLinks">
-      <li><a href="<?= BASE_URL ?>/index.php" class="<?= str_ends_with($curScript, '/index.php') && !str_contains($curScript, '/owner/') && !str_contains($curScript, '/tenant/') && !str_contains($curScript, '/admin/') && !str_contains($curScript, '/service_provider/') ? 'active' : '' ?>"><?= e(t('nav_home')) ?></a></li>
+      <li><a href="<?= BASE_URL ?>/<?= $currentUser ? 'index.php' : 'landing_3d.php' ?>" class="<?= $isHomeLanding ? 'active' : '' ?>"><?= e(t('nav_home')) ?></a></li>
       <li><a href="<?= BASE_URL ?>/public/browse.php" class="<?= str_contains($curScript, '/browse.php') || str_contains($curScript, '/property_details.php') ? 'active' : '' ?>"><?= e(t('nav_browse')) ?></a></li>
       <li><a href="<?= BASE_URL ?>/public/compare.php" class="<?= str_contains($curScript, '/compare.php') ? 'active' : '' ?>"><?= e(t('nav_compare')) ?></a></li>
       <li><a href="<?= BASE_URL ?>/public/services.php" class="<?= str_contains($curScript, '/services.php') ? 'active' : '' ?>"><?= e(t('nav_services')) ?></a></li>
@@ -58,18 +55,15 @@ $langUrl = strtok($_SERVER['REQUEST_URI'] ?? '', '?') . '?' . http_build_query(a
     </ul>
 
     <div class="nav-actions">
-      <a href="<?= e($langUrl) ?>" class="btn btn-outline btn-sm" title="Switch Language">
-        <?= $curLang === 'en' ? 'മലയാളം' : 'English' ?>
-      </a>
       <button type="button" id="themeToggle" class="btn btn-outline btn-sm" title="Toggle Dark/Light Mode">
         <i class="fas fa-moon"></i>
       </button>
 
       <?php if ($currentUser): ?>
-        <a href="<?= BASE_URL ?>/auth/notifications.php" class="btn btn-outline btn-sm" title="Notifications">
+        <a href="<?= BASE_URL ?>/auth/notifications.php" class="btn btn-outline btn-sm" title="Notifications" id="navBellLink">
           <i class="fas fa-bell"></i>
           <?php if ($unreadNotif > 0): ?>
-            <span class="badge badge-danger"><?= $unreadNotif ?></span>
+            <span class="badge badge-danger" id="navNotifBadge"><?= $unreadNotif ?></span>
           <?php endif; ?>
         </a>
         <?php if ($currentUser['role'] === 'admin'): ?>
@@ -92,45 +86,68 @@ $langUrl = strtok($_SERVER['REQUEST_URI'] ?? '', '?') . '?' . http_build_query(a
         <a href="<?= BASE_URL ?>/auth/login.php" class="btn btn-outline btn-sm"><?= e(t('sign_in')) ?></a>
         <a href="<?= BASE_URL ?>/auth/register.php" class="btn btn-primary btn-sm"><?= e(t('get_started')) ?></a>
       <?php endif; ?>
-      <button class="nav-toggle" id="navToggle" aria-label="Toggle Menu"><i class="fas fa-bars"></i></button>
+      <button type="button" class="nav-toggle" id="navToggle" aria-label="Toggle Menu"><i class="fas fa-bars"></i><span class="nav-toggle-lbl">Menu</span></button>
     </div>
   </div>
 </nav>
+<div class="nav-backdrop no-print" id="navBackdrop"></div>
 <?php
 $flashes = flash_get();
 $paymentAlertNotifs = [];
 if ($currentUser && !str_contains($_SERVER['PHP_SELF'] ?? '', '/auth/notifications.php')) {
     $pNotifStmt = getDB()->prepare("SELECT id, title, message, link FROM notifications WHERE user_id = ? AND is_read = 0 AND type IN ('payment', 'rent') ORDER BY created_at DESC, id DESC LIMIT 3");
     $pNotifStmt->execute([(int)$currentUser['id']]);
-    $paymentAlertNotifs = $pNotifStmt->fetchAll();
+    $rawPaymentNotifs = $pNotifStmt->fetchAll();
+    $poppedIds = array_map('intval', $_SESSION['popped_notif_ids'] ?? []);
+    foreach ($rawPaymentNotifs as $pn) {
+        $pnId = (int)$pn['id'];
+        if (!in_array($pnId, $poppedIds, true)) {
+            $paymentAlertNotifs[] = $pn;
+            $poppedIds[] = $pnId;
+        }
+    }
+    if (count($poppedIds) > 50) {
+        $poppedIds = array_slice($poppedIds, -50);
+    }
+    $_SESSION['popped_notif_ids'] = $poppedIds;
 }
 if (!empty($flashes) || !empty($paymentAlertNotifs)):
 ?>
-<div class="container" style="margin-top: 16px;">
-  <?php foreach ($flashes as $f): ?>
-    <div class="alert alert-<?= e($f['type']) ?>">
-      <i class="fas fa-info-circle"></i>
-      <span><?= e($f['message']) ?></span>
+<div class="top-notif-stack no-print" id="topNotifStack" role="status" aria-live="polite">
+  <?php foreach ($flashes as $f):
+    $fType = in_array($f['type'], ['success', 'danger', 'warning', 'info'], true) ? $f['type'] : 'info';
+    $fIcon = match ($fType) {
+        'success' => 'fa-check-circle',
+        'danger' => 'fa-exclamation-circle',
+        'warning' => 'fa-exclamation-triangle',
+        default => 'fa-info-circle',
+    };
+  ?>
+    <div class="top-notif-card alert-<?= e($fType) ?>" data-auto-hide="4500">
+      <div class="top-notif-icon"><i class="fas <?= $fIcon ?>"></i></div>
+      <div class="top-notif-body">
+        <div class="top-notif-msg"><?= e($f['message']) ?></div>
+      </div>
+      <div class="top-notif-actions">
+        <button type="button" class="top-notif-close" data-notif-close aria-label="Close notification">&times;</button>
+      </div>
+      <span class="top-notif-progress"></span>
     </div>
   <?php endforeach; ?>
   <?php foreach ($paymentAlertNotifs as $pn): ?>
-    <div class="alert alert-success" style="justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
-      <span>
-        <i class="fas fa-bell"></i>
-        <strong><?= e($pn['title']) ?>:</strong> <?= e($pn['message']) ?>
-      </span>
-      <span style="display:flex;gap:8px;align-items:center;">
+    <div class="top-notif-card alert-success" data-auto-hide="5500" data-notif-id="<?= (int)$pn['id'] ?>" data-dismiss-url="<?= BASE_URL ?>/auth/notifications.php">
+      <div class="top-notif-icon"><i class="fas fa-bell"></i></div>
+      <div class="top-notif-body">
+        <div class="top-notif-title"><?= e($pn['title']) ?></div>
+        <div class="top-notif-msg"><?= e($pn['message']) ?></div>
+      </div>
+      <div class="top-notif-actions">
         <?php if (!empty($pn['link'])): ?>
-          <a href="<?= BASE_URL ?>/auth/notifications.php?open=<?= (int)$pn['id'] ?>" class="btn btn-outline btn-sm">View</a>
+          <a href="<?= BASE_URL ?>/auth/notifications.php?open=<?= (int)$pn['id'] ?>" class="btn btn-outline btn-sm top-notif-view">View</a>
         <?php endif; ?>
-        <form method="POST" action="<?= BASE_URL ?>/auth/notifications.php" style="margin:0;">
-          <?= csrf_field() ?>
-          <input type="hidden" name="action" value="dismiss_one">
-          <input type="hidden" name="notif_id" value="<?= (int)$pn['id'] ?>">
-          <input type="hidden" name="return_to" value="<?= e($_SERVER['REQUEST_URI'] ?? '') ?>">
-          <button type="submit" class="btn btn-outline btn-sm" title="Dismiss notification">&times;</button>
-        </form>
-      </span>
+        <button type="button" class="top-notif-close" data-notif-close aria-label="Dismiss notification">&times;</button>
+      </div>
+      <span class="top-notif-progress"></span>
     </div>
   <?php endforeach; ?>
 </div>

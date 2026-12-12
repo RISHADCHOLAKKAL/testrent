@@ -48,27 +48,29 @@ require_once ROOT_PATH . '/includes/header.php';
           <div style="font-size:0.84rem;color:var(--text-muted);">Station House Officer, Local Police Station, <?= e($selected['district']) ?> District</div>
         </div>
 
-        <table class="data-table">
-          <tbody>
-            <tr><th>1. Landlord / Owner Name</th><td><?= e($user['full_name']) ?> (Mobile: <?= e($user['mobile']) ?>)</td></tr>
-            <tr><th>2. Rented Property Address</th><td><?= e($selected['property_title']) ?>, <?= e($selected['full_address']) ?>, <?= e($selected['locality']) ?>, <?= e($selected['district']) ?> – <?= e($selected['pincode']) ?></td></tr>
-            <tr><th>3. Tenant Full Name</th><td><?= e($selected['tenant_name']) ?></td></tr>
-            <tr><th>4. Tenant Contact</th><td>Mobile: <?= e($selected['tenant_mobile']) ?> | Email: <?= e($selected['tenant_email']) ?></td></tr>
-            <tr><th>5. Occupation / Workplace</th><td><?= e($selected['tenant_occupation'] ?: 'Submitted in application') ?></td></tr>
-            <tr><th>6. Permanent Address</th><td><?= e($selected['tenant_perm_address'] ?: 'As per ID Proof') ?></td></tr>
-            <tr><th>7. Co-Occupants / Family</th><td><?= e($selected['family_or_roommate_details'] ?: 'None declared') ?></td></tr>
-            <tr><th>8. Emergency Contact</th><td><?= e($selected['emergency_contact_name'] ?: '-') ?> (<?= e($selected['emergency_contact_phone'] ?: '-') ?>)</td></tr>
-            <tr><th>9. Lease Period</th><td><?= e($selected['start_date']) ?> to <?= e($selected['end_date']) ?> (Ref: <?= e($selected['agreement_code']) ?>)</td></tr>
-            <tr><th>10. Attached ID Proof</th><td>
-              <?php if ($selected['id_document_path']): ?>
-                <a href="<?= BASE_URL . '/' . e($selected['id_document_path']) ?>" target="_blank" class="no-print">View Submitted ID Proof</a>
-                <span class="print-only">Attached with submission</span>
-              <?php else: ?>
-                To be attached manually
-              <?php endif; ?>
-            </td></tr>
-          </tbody>
-        </table>
+        <div class="table-wrap">
+          <table class="data-table">
+            <tbody>
+              <tr><th>1. Landlord / Owner Name</th><td><?= e($user['full_name']) ?> (Mobile: <?= e($user['mobile']) ?>)</td></tr>
+              <tr><th>2. Rented Property Address</th><td><?= e($selected['property_title']) ?>, <?= e($selected['full_address']) ?>, <?= e($selected['locality']) ?>, <?= e($selected['district']) ?> – <?= e($selected['pincode']) ?></td></tr>
+              <tr><th>3. Tenant Full Name</th><td><?= e($selected['tenant_name']) ?></td></tr>
+              <tr><th>4. Tenant Contact</th><td>Mobile: <?= e($selected['tenant_mobile']) ?> | Email: <?= e($selected['tenant_email']) ?></td></tr>
+              <tr><th>5. Occupation / Workplace</th><td><?= e($selected['tenant_occupation'] ?: 'Submitted in application') ?></td></tr>
+              <tr><th>6. Permanent Address</th><td><?= e($selected['tenant_perm_address'] ?: 'As per ID Proof') ?></td></tr>
+              <tr><th>7. Co-Occupants / Family</th><td><?= e($selected['family_or_roommate_details'] ?: 'None declared') ?></td></tr>
+              <tr><th>8. Emergency Contact</th><td><?= e($selected['emergency_contact_name'] ?: '-') ?> (<?= e($selected['emergency_contact_phone'] ?: '-') ?>)</td></tr>
+              <tr><th>9. Lease Period</th><td><?= e($selected['start_date']) ?> to <?= e($selected['end_date']) ?> (Ref: <?= e($selected['agreement_code']) ?>)</td></tr>
+              <tr><th>10. Attached ID Proof</th><td>
+                <?php if ($selected['id_document_path']): ?>
+                  <a href="<?= BASE_URL . '/' . e($selected['id_document_path']) ?>" target="_blank" class="no-print">View Submitted ID Proof</a>
+                  <span class="print-only">Attached with submission</span>
+                <?php else: ?>
+                  To be attached manually
+                <?php endif; ?>
+              </td></tr>
+            </tbody>
+          </table>
+        </div>
 
         <div style="display:flex;justify-content:space-between;margin-top:42px;font-size:0.9rem;">
           <div>Date: <?= date('d-m-Y') ?><br>Place: <?= e($selected['locality']) ?></div>

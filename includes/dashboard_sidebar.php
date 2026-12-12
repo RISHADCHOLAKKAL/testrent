@@ -6,16 +6,12 @@ $dashSection = $dashSection ?? 'tenant';
 $activeMenu = $activeMenu ?? 'dashboard';
 $u = current_user();
 ?>
-<div class="no-print dash-mobile-bar" id="mobileDashBar">
-  <strong><?= strtoupper(e($dashSection)) ?> MENU</strong>
-  <button type="button" id="sideToggle" class="btn btn-primary btn-sm"><i class="fas fa-bars"></i> Menu</button>
-</div>
-
 <aside class="dash-sidebar" id="dashSidebar">
   <?php
     $uName = trim((string)($u['full_name'] ?? 'User'));
     $uParts = preg_split('/\s+/', $uName);
     $uInit = strtoupper(substr($uParts[0] ?? 'U', 0, 1) . substr($uParts[1] ?? '', 0, 1));
+    $curScript = $_SERVER['PHP_SELF'] ?? '';
   ?>
   <div class="dash-user-card">
     <div class="dash-avatar"><?= e($uInit) ?></div>
@@ -30,6 +26,7 @@ $u = current_user();
         <?php endif; ?>
       </div>
     </div>
+    <button type="button" id="sideCloseBtn" class="side-close-btn no-print" aria-label="Close Menu"><i class="fas fa-times"></i></button>
   </div>
 
   <?php if ($dashSection === 'admin'): ?>
@@ -95,4 +92,14 @@ $u = current_user();
       <li><a href="<?= BASE_URL ?>/tenant/index.php"><i class="fas fa-exchange-alt"></i> Switch to Tenant</a></li>
     <?php endif; ?>
   </ul>
+
+  <div class="mobile-site-nav">
+    <div class="side-title">Explore Site</div>
+    <ul class="dash-nav">
+      <li><a href="<?= BASE_URL ?>/index.php"><i class="fas fa-home"></i> Home</a></li>
+      <li><a href="<?= BASE_URL ?>/public/browse.php" class="<?= str_contains($curScript, '/browse.php') ? 'active' : '' ?>"><i class="fas fa-search"></i> Properties</a></li>
+      <li><a href="<?= BASE_URL ?>/public/compare.php" class="<?= str_contains($curScript, '/compare.php') ? 'active' : '' ?>"><i class="fas fa-columns"></i> Compare</a></li>
+      <li><a href="<?= BASE_URL ?>/public/calculators.php" class="<?= str_contains($curScript, '/calculators.php') ? 'active' : '' ?>"><i class="fas fa-calculator"></i> Calculators &amp; AI</a></li>
+    </ul>
+  </div>
 </aside>

@@ -28,6 +28,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($nid > 0) {
             $pdo->prepare('UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?')->execute([$nid, $uid]);
         }
+        if (!empty($_POST['ajax'])) {
+            header('Content-Type: application/json');
+            echo json_encode(['ok' => true]);
+            exit;
+        }
         $ret = trim($_POST['return_to'] ?? '');
         if ($ret !== '' && str_starts_with($ret, '/') && !str_starts_with($ret, '//')) {
             header('Location: ' . $ret);
