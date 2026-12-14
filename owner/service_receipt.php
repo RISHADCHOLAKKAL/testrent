@@ -5,14 +5,13 @@ $pdo = getDB();
 $id = (int)($_GET['id'] ?? 0);
 
 $stmt = $pdo->prepare('
-    SELECT sp.*, oc.complaint_code, oc.category, p.title AS property_title,
+    SELECT st.*, st.estimated_amount AS amount, st.ticket_code AS complaint_code, p.title AS property_title,
            o.full_name AS owner_name, prov.name AS provider_name, prov.phone AS provider_phone
-    FROM service_payments sp
-    JOIN owner_complaints oc ON oc.id = sp.complaint_id
-    JOIN properties p ON p.id = oc.property_id
-    JOIN users o ON o.id = sp.owner_id
-    JOIN service_providers prov ON prov.id = sp.provider_id
-    WHERE sp.id = ? AND (sp.owner_id = ? OR prov.user_id = ? OR ? = "admin")
+    FROM service_tickets st
+    JOIN properties p ON p.id = st.property_id
+    JOIN users o ON o.id = st.requester_id
+    JOIN service_providers prov ON prov.id = st.assigned_provider_id
+    WHERE st.id = ? AND st.ticket_source = "owner_complaint" AND (st.requester_id = ? OR prov.user_id = ? OR ? = "admin")
     LIMIT 1
 ');
 $stmt->execute([$id, $user['id'], $user['id'], $user['role']]);

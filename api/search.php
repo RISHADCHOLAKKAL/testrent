@@ -73,16 +73,17 @@ $whereSql = implode(' AND ', $where);
 // Log search for ML & Demand Analytics when filters are applied
 if ($district !== '' || $locality !== '' || $maxRent !== '' || $propType !== '') {
     try {
-        $pdo->prepare('INSERT INTO search_logs (user_id, district, locality, property_type, min_rent, max_rent, bhk, filters_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        $pdo->prepare("INSERT INTO analytics_logs (event_type, user_id, district, locality, payload_json) VALUES ('search', ?, ?, ?, ?)")
             ->execute([
                 $user['id'] ?? null,
                 $district ?: null,
                 $locality ?: null,
-                $propType ?: null,
-                is_numeric($minRent) ? (float)$minRent : null,
-                is_numeric($maxRent) ? (float)$maxRent : null,
-                is_numeric($bedrooms) ? (int)$bedrooms : null,
-                json_encode($_GET)
+                json_encode(array_merge($_GET, [
+                    'property_type' => $propType ?: null,
+                    'min_rent' => is_numeric($minRent) ? (float)$minRent : null,
+                    'max_rent' => is_numeric($maxRent) ? (float)$maxRent : null,
+                    'bhk' => is_numeric($bedrooms) ? (int)$bedrooms : null,
+                ]))
             ]);
     } catch (Throwable $e) {}
 }
@@ -96,7 +97,7 @@ $sql = "
     SELECT p.id, p.title, p.property_type, p.district, p.locality, p.monthly_rent, p.advance_amount,
            p.bedrooms, p.bathrooms, p.built_up_area, p.furnishing_status, p.lifecycle_status,
            p.latitude, p.longitude, p.views_count, u.is_verified_owner,
-           (SELECT image_path FROM property_images WHERE property_id = p.id ORDER BY is_primary DESC, id ASC LIMIT 1) AS primary_image
+           (SELECT file_path FROM media_documents WHERE entity_type = 'property' AND entity_id = p.id ORDER BY is_primary DESC, id ASC LIMIT 1) AS primary_image
     FROM properties p
     JOIN users u ON u.id = p.owner_id
     WHERE $whereSql

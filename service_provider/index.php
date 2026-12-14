@@ -17,7 +17,7 @@ if ($spId) {
           SUM(job_status = 'Accepted') AS accepted_cnt,
           SUM(job_status = 'In Progress') AS ongoing_cnt,
           SUM(job_status = 'Completed') AS completed_cnt
-        FROM owner_complaints WHERE assigned_provider_id = ?
+        FROM service_tickets WHERE ticket_source = 'owner_complaint' AND assigned_provider_id = ?
     ");
     $jStmt->execute([$spId]);
     $jr = $jStmt->fetch();
@@ -26,11 +26,11 @@ if ($spId) {
     $stats['ongoing'] = (int)($jr['ongoing_cnt'] ?? 0);
     $stats['completed'] = (int)($jr['completed_cnt'] ?? 0);
 
-    $eStmt = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM service_payments WHERE provider_id = ? AND payment_status = 'paid'");
+    $eStmt = $pdo->prepare("SELECT COALESCE(SUM(estimated_amount), 0) FROM service_tickets WHERE ticket_source = 'owner_complaint' AND assigned_provider_id = ? AND payment_status = 'paid'");
     $eStmt->execute([$spId]);
     $stats['earnings'] = (float)$eStmt->fetchColumn();
 
-    $rStmt = $pdo->prepare('SELECT COALESCE(AVG(owner_rating), 0) FROM owner_complaints WHERE assigned_provider_id = ? AND owner_rating IS NOT NULL');
+    $rStmt = $pdo->prepare("SELECT COALESCE(AVG(rating), 0) FROM service_tickets WHERE ticket_source = 'owner_complaint' AND assigned_provider_id = ? AND rating IS NOT NULL");
     $rStmt->execute([$spId]);
     $stats['avg_rating'] = round((float)$rStmt->fetchColumn(), 1);
 }

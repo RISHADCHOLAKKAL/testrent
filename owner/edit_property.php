@@ -53,11 +53,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $deleteIds = array_values(array_unique(array_filter(array_map('intval', $_POST['delete_image_ids'] ?? []))));
         if ($deleteIds) {
             $ph = implode(',', array_fill(0, count($deleteIds), '?'));
-            $fStmt = $pdo->prepare("SELECT id, image_path FROM property_images WHERE property_id = ? AND id IN ($ph)");
+            $fStmt = $pdo->prepare("SELECT id, file_path AS image_path FROM media_documents WHERE entity_type = 'property' AND entity_id = ? AND id IN ($ph)");
             $fStmt->execute(array_merge([$id], $deleteIds));
             $toDelete = $fStmt->fetchAll();
 
-            $dStmt = $pdo->prepare("DELETE FROM property_images WHERE property_id = ? AND id IN ($ph)");
+            $dStmt = $pdo->prepare("DELETE FROM media_documents WHERE entity_type = 'property' AND entity_id = ? AND id IN ($ph)");
             $dStmt->execute(array_merge([$id], $deleteIds));
 
             foreach ($toDelete as $td) {
@@ -71,7 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $imgId = (int)$imgIdKey;
                 if ($rName === '' || in_array($imgId, $deleteIds, true)) continue;
 
-                $chkImg = $pdo->prepare('SELECT id, image_path FROM property_images WHERE id = ? AND property_id = ? LIMIT 1');
+                $chkImg = $pdo->prepare("SELECT id, file_path AS image_path FROM media_documents WHERE id = ? AND entity_type = 'property' AND entity_id = ? LIMIT 1");
                 $chkImg->execute([$imgId, $id]);
                 if ($oldRow = $chkImg->fetch()) {
                     $file = [
@@ -83,7 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ];
                     $up = upload_file($file, 'properties', $allowedMimes, 5242880);
                     if ($up['ok']) {
-                        $pdo->prepare('UPDATE property_images SET image_path = ? WHERE id = ? AND property_id = ?')
+                        $pdo->prepare("UPDATE media_documents SET file_path = ? WHERE id = ? AND entity_type = 'property' AND entity_id = ?")
                             ->execute([$up['path'], $imgId, $id]);
                         safe_unlink_property_image($oldRow['image_path']);
                     }
@@ -94,7 +94,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // 3. Upload additional new images
         $newInsertedIds = [];
         if (!empty($_FILES['images']['name'][0])) {
-            $insImg = $pdo->prepare('INSERT INTO property_images (property_id, image_path, is_primary) VALUES (?, ?, 0)');
+            $insImg = $pdo->prepare("INSERT INTO media_documents (entity_type, entity_id, file_path, is_primary) VALUES ('property', ?, ?, 0)");
             foreach ($_FILES['images']['name'] as $idx => $name) {
                 if ($name === '') continue;
                 $file = [
@@ -117,22 +117,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (str_starts_with($primaryChoice, 'existing_')) {
             $chosenId = (int)substr($primaryChoice, 9);
             if (!in_array($chosenId, $deleteIds, true)) {
-                $pdo->prepare('UPDATE property_images SET is_primary = 0 WHERE property_id = ?')->execute([$id]);
-                $pdo->prepare('UPDATE property_images SET is_primary = 1 WHERE id = ? AND property_id = ?')->execute([$chosenId, $id]);
+                $pdo->prepare("UPDATE media_documents SET is_primary = 0 WHERE entity_type = 'property' AND entity_id = ?")->execute([$id]);
+                $pdo->prepare("UPDATE media_documents SET is_primary = 1 WHERE id = ? AND entity_type = 'property' AND entity_id = ?")->execute([$chosenId, $id]);
             }
         } elseif (str_starts_with($primaryChoice, 'new_')) {
             $newIdx = (int)substr($primaryChoice, 4);
             if (isset($newInsertedIds[$newIdx])) {
-                $pdo->prepare('UPDATE property_images SET is_primary = 0 WHERE property_id = ?')->execute([$id]);
-                $pdo->prepare('UPDATE property_images SET is_primary = 1 WHERE id = ? AND property_id = ?')->execute([$newInsertedIds[$newIdx], $id]);
+                $pdo->prepare("UPDATE media_documents SET is_primary = 0 WHERE entity_type = 'property' AND entity_id = ?")->execute([$id]);
+                $pdo->prepare("UPDATE media_documents SET is_primary = 1 WHERE id = ? AND entity_type = 'property' AND entity_id = ?")->execute([$newInsertedIds[$newIdx], $id]);
             }
         }
 
         // Ensure at least one remaining image is primary if any images exist
-        $primChk = $pdo->prepare('SELECT COUNT(*) FROM property_images WHERE property_id = ? AND is_primary = 1');
+        $primChk = $pdo->prepare("SELECT COUNT(*) FROM media_documents WHERE entity_type = 'property' AND entity_id = ? AND is_primary = 1");
         $primChk->execute([$id]);
         if ((int)$primChk->fetchColumn() === 0) {
-            $pdo->prepare('UPDATE property_images SET is_primary = 1 WHERE property_id = ? ORDER BY id ASC LIMIT 1')->execute([$id]);
+            $pdo->prepare("UPDATE media_documents SET is_primary = 1 WHERE entity_type = 'property' AND entity_id = ? ORDER BY id ASC LIMIT 1")->execute([$id]);
         }
 
         if (abs($newRent - $oldRent) > 0.01) {
@@ -141,7 +141,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ->execute([$id, $uid, (string)$oldRent, (string)$newRent, $reason]);
 
             if ($newRent < $oldRent) {
-                $favs = $pdo->prepare('SELECT user_id FROM favorites WHERE property_id = ?');
+                $favs = $pdo->prepare("SELECT user_id FROM user_bookmarks WHERE bookmark_type = 'favorite' AND property_id = ?");
                 $favs->execute([$id]);
                 foreach ($favs->fetchAll(PDO::FETCH_COLUMN) as $favUid) {
                     add_notification($pdo, (int)$favUid, 'watchlist', 'Price Drop Alert!', $prop['title'] . ' rent dropped to ' . format_inr($newRent), 'public/property_details.php?id=' . $id);
@@ -164,7 +164,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$imgStmt = $pdo->prepare('SELECT * FROM property_images WHERE property_id = ? ORDER BY is_primary DESC, id ASC');
+$imgStmt = $pdo->prepare("SELECT id, entity_id AS property_id, file_path AS image_path, title AS caption, is_primary, created_at FROM media_documents WHERE entity_type = 'property' AND entity_id = ? ORDER BY is_primary DESC, id ASC");
 $imgStmt->execute([$id]);
 $existingImages = $imgStmt->fetchAll();
 

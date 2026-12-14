@@ -115,12 +115,12 @@ function add_notification(PDO $pdo, int $userId, string $type, string $title, st
 {
     try {
         // Prevent exact duplicate unread notification spam within 5 minutes
-        $dup = $pdo->prepare('SELECT id FROM notifications WHERE user_id = ? AND type = ? AND title = ? AND message = ? AND is_read = 0 AND created_at > DATE_SUB(NOW(), INTERVAL 5 MINUTE) LIMIT 1');
+        $dup = $pdo->prepare('SELECT id FROM notifications WHERE user_id = ? AND is_notice = 0 AND type = ? AND title = ? AND message = ? AND is_read = 0 AND created_at > DATE_SUB(NOW(), INTERVAL 5 MINUTE) LIMIT 1');
         $dup->execute([$userId, $type, $title, $message]);
         if ($dup->fetch()) {
             return;
         }
-        $stmt = $pdo->prepare('INSERT INTO notifications (user_id, type, title, message, link) VALUES (?, ?, ?, ?, ?)');
+        $stmt = $pdo->prepare('INSERT INTO notifications (user_id, is_notice, type, title, message, link) VALUES (?, 0, ?, ?, ?, ?)');
         $stmt->execute([$userId, $type, $title, $message, $link]);
     } catch (Throwable $e) {
         error_log('Notification error: ' . $e->getMessage());
@@ -169,10 +169,7 @@ function accept_completed_service(PDO $pdo, array $comp): array
     $parsed = parse_provider_completion($comp['provider_notes'] ?? null);
     $actualCost = $parsed['actual_cost'];
     if ($actualCost === null) {
-        $qStmt = $pdo->prepare('SELECT estimated_amount FROM service_quotations WHERE complaint_id = ? ORDER BY created_at DESC LIMIT 1');
-        $qStmt->execute([$comp['id']]);
-        $qAmt = $qStmt->fetchColumn();
-        $actualCost = $qAmt !== false ? (float)$qAmt : 0.0;
+        $actualCost = !empty($comp['estimated_amount']) ? (float)$comp['estimated_amount'] : 0.0;
     }
 
     if (!$parsed['owner_accepted']) {
@@ -181,7 +178,7 @@ function accept_completed_service(PDO $pdo, array $comp): array
             'notes' => $parsed['notes'],
             'owner_accepted' => true,
         ], JSON_UNESCAPED_UNICODE);
-        $pdo->prepare('UPDATE owner_complaints SET provider_notes = ? WHERE id = ?')
+        $pdo->prepare('UPDATE service_tickets SET provider_notes = ? WHERE id = ?')
             ->execute([$updatedNotes, $comp['id']]);
     }
 
@@ -194,11 +191,11 @@ function accept_completed_service(PDO $pdo, array $comp): array
 
     $updatedTicket = false;
     if (preg_match('/\[Tenant Ticket (TKT-[A-Z0-9-]+)\]/', (string)($comp['description'] ?? ''), $m)) {
-        $tStmt = $pdo->prepare('SELECT * FROM maintenance_tickets WHERE ticket_number = ? AND property_id = ? LIMIT 1');
+        $tStmt = $pdo->prepare("SELECT * FROM service_tickets WHERE ticket_source = 'tenant_maintenance' AND ticket_code = ? AND property_id = ? LIMIT 1");
         $tStmt->execute([$m[1], $comp['property_id']]);
         if ($tk = $tStmt->fetch()) {
             $resNotes = $parsed['notes'] !== '' ? $parsed['notes'] : ($tk['resolution_notes'] ?: 'Service completed and accepted by owner.');
-            $pdo->prepare("UPDATE maintenance_tickets SET status = 'Resolved', actual_cost = ?, technician_name = COALESCE(NULLIF(?, ''), technician_name), technician_phone = COALESCE(NULLIF(?, ''), technician_phone), resolution_notes = ? WHERE id = ?")
+            $pdo->prepare("UPDATE service_tickets SET job_status = 'Resolved', actual_cost = ?, technician_name = COALESCE(NULLIF(?, ''), technician_name), technician_phone = COALESCE(NULLIF(?, ''), technician_phone), resolution_notes = ? WHERE id = ?")
                 ->execute([
                     $actualCost,
                     $sp['name'] ?? '',
@@ -208,9 +205,9 @@ function accept_completed_service(PDO $pdo, array $comp): array
                 ]);
             add_notification(
                 $pdo,
-                (int)$tk['tenant_id'],
+                (int)$tk['requester_id'],
                 'maintenance',
-                'Maintenance Ticket ' . $tk['ticket_number'] . ' Resolved',
+                'Maintenance Ticket ' . $tk['ticket_code'] . ' Resolved',
                 'Service for "' . $tk['title'] . '" has been completed and accepted. Actual Cost: ' . format_inr($actualCost) . '.',
                 'tenant/maintenance.php'
             );

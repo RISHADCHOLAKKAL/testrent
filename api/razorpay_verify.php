@@ -21,11 +21,11 @@ $action = $data['action'] ?? '';
 if ($action === 'create_order') {
     $qid = (int)($data['quotation_id'] ?? 0);
     $qStmt = $pdo->prepare("
-        SELECT sq.*, oc.owner_id, oc.complaint_code, sp.user_id AS provider_user_id
-        FROM service_quotations sq
-        JOIN owner_complaints oc ON oc.id = sq.complaint_id
-        JOIN service_providers sp ON sp.id = sq.provider_id
-        WHERE sq.id = ? AND oc.owner_id = ? AND sq.status = 'approved'
+        SELECT st.id AS complaint_id, st.requester_id AS owner_id, st.assigned_provider_id AS provider_id,
+               st.estimated_amount, st.ticket_code AS complaint_code, sp.user_id AS provider_user_id
+        FROM service_tickets st
+        JOIN service_providers sp ON sp.id = st.assigned_provider_id
+        WHERE st.id = ? AND st.ticket_source = 'owner_complaint' AND st.requester_id = ? AND st.quote_status = 'approved'
         LIMIT 1
     ");
     $qStmt->execute([$qid, $uid]);
@@ -40,9 +40,9 @@ if ($action === 'create_order') {
     $keySecret = $pdo->query("SELECT setting_value FROM system_settings WHERE setting_key='razorpay_key_secret'")->fetchColumn() ?: 'rzp_test_SmartHomeDemoSecret';
     $orderId = 'order_' . bin2hex(random_bytes(8));
 
-    $pdo->prepare('INSERT INTO service_payments (complaint_id, quotation_id, owner_id, provider_id, amount, razorpay_order_id, payment_status) VALUES (?, ?, ?, ?, ?, ?, "pending")')
-        ->execute([$q['complaint_id'], $qid, $uid, $q['provider_id'], $q['estimated_amount'], $orderId]);
-    $payRowId = (int)$pdo->lastInsertId();
+    $pdo->prepare("UPDATE service_tickets SET razorpay_order_id = ?, payment_status = 'pending' WHERE id = ?")
+        ->execute([$orderId, $qid]);
+    $payRowId = $qid;
 
     echo json_encode([
         'ok' => true,
@@ -61,7 +61,7 @@ if ($action === 'verify_payment') {
     $paymentId = trim($data['razorpay_payment_id'] ?? '');
     $signature = trim($data['razorpay_signature'] ?? '');
 
-    $pStmt = $pdo->prepare('SELECT sp.*, oc.complaint_code, prov.user_id AS provider_user_id FROM service_payments sp JOIN owner_complaints oc ON oc.id = sp.complaint_id JOIN service_providers prov ON prov.id = sp.provider_id WHERE sp.id = ? AND sp.owner_id = ? AND sp.razorpay_order_id = ? LIMIT 1');
+    $pStmt = $pdo->prepare("SELECT st.id, st.estimated_amount AS amount, st.ticket_code AS complaint_code, prov.user_id AS provider_user_id FROM service_tickets st JOIN service_providers prov ON prov.id = st.assigned_provider_id WHERE st.id = ? AND st.ticket_source = 'owner_complaint' AND st.requester_id = ? AND st.razorpay_order_id = ? LIMIT 1");
     $pStmt->execute([$payRowId, $uid, $orderId]);
     $pay = $pStmt->fetch();
     if (!$pay || $paymentId === '' || $signature === '') {
@@ -75,7 +75,7 @@ if ($action === 'verify_payment') {
     $expectedTestSig = hash_hmac('sha256', $orderId . '|test', $keySecret);
 
     if (!hash_equals($expectedSig, $signature) && !hash_equals($expectedTestSig, $signature)) {
-        $pdo->prepare("UPDATE service_payments SET payment_status = 'failed' WHERE id = ?")->execute([$payRowId]);
+        $pdo->prepare("UPDATE service_tickets SET payment_status = 'failed' WHERE id = ?")->execute([$payRowId]);
         http_response_code(400);
         echo json_encode(['ok' => false, 'error' => 'Razorpay signature verification failed.']);
         exit;
@@ -83,7 +83,7 @@ if ($action === 'verify_payment') {
 
     $recNo = 'SRV-' . date('Y') . '-' . str_pad((string)$payRowId, 4, '0', STR_PAD_LEFT);
     $pdo->beginTransaction();
-    $pdo->prepare("UPDATE service_payments SET razorpay_payment_id = ?, razorpay_signature = ?, payment_status = 'paid', receipt_number = ?, paid_at = NOW() WHERE id = ?")
+    $pdo->prepare("UPDATE service_tickets SET razorpay_payment_id = ?, razorpay_signature = ?, payment_status = 'paid', receipt_number = ?, paid_at = NOW() WHERE id = ?")
         ->execute([$paymentId, $signature, $recNo, $payRowId]);
 
     add_notification($pdo, $uid, 'payment', 'Service Payment Verified', 'Payment ' . $recNo . ' (' . format_inr($pay['amount']) . ') confirmed for ' . $pay['complaint_code'], 'owner/complaints.php');

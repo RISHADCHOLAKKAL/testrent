@@ -6,11 +6,12 @@ $uid = (int)$user['id'];
 
 $notices = $pdo->prepare("
     SELECT DISTINCT nb.*, p.title AS property_title, u.full_name AS owner_name
-    FROM notice_board nb
+    FROM notifications nb
     JOIN rental_agreements ra ON ra.owner_id = nb.owner_id AND ra.tenant_id = ? AND ra.status IN ('active', 'notice_period')
     LEFT JOIN properties p ON p.id = nb.property_id
     JOIN users u ON u.id = nb.owner_id
-    WHERE (nb.property_id IS NULL OR nb.property_id = ra.property_id)
+    WHERE nb.is_notice = 1
+      AND (nb.property_id IS NULL OR nb.property_id = ra.property_id)
       AND (nb.expires_on IS NULL OR nb.expires_on >= CURDATE())
     ORDER BY nb.created_at DESC
 ");

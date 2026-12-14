@@ -24,7 +24,7 @@ if (!$agr) {
     redirect('index.php');
 }
 
-$fqcStmt = $pdo->prepare('SELECT fqc.*, su.full_name AS submitted_name, cu.full_name AS confirmed_name FROM final_quality_checks fqc JOIN users su ON su.id = fqc.submitted_by LEFT JOIN users cu ON cu.id = fqc.confirmed_by WHERE fqc.agreement_id = ? LIMIT 1');
+$fqcStmt = $pdo->prepare('SELECT ra.id AS agreement_id, ra.fqc_submitted_by AS submitted_by, ra.fqc_submitted_role AS submitted_role, ra.fqc_visit_date AS visit_date, ra.fqc_items_json AS items_json, ra.fqc_overall_notes AS overall_notes, ra.fqc_status AS status, ra.fqc_confirmed_by AS confirmed_by, ra.fqc_confirmed_at AS confirmed_at, ra.fqc_opposite_remarks AS opposite_remarks, su.full_name AS submitted_name, cu.full_name AS confirmed_name FROM rental_agreements ra LEFT JOIN users su ON su.id = ra.fqc_submitted_by LEFT JOIN users cu ON cu.id = ra.fqc_confirmed_by WHERE ra.id = ? AND ra.fqc_status IS NOT NULL LIMIT 1');
 $fqcStmt->execute([$agrId]);
 $fqc = $fqcStmt->fetch();
 $isQualityConfirmed = ($fqc && $fqc['status'] === 'confirmed');

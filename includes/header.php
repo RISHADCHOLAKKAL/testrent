@@ -25,7 +25,7 @@ $pageTitle = $pageTitle ?? APP_NAME . ' – ' . APP_TAGLINE;
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/style.css">
+  <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/style.css?v=<?= @filemtime(ROOT_PATH . '/assets/css/style.css') ?: '3.0' ?>">
   <?php if (!empty($loadLeaflet)): ?>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -95,7 +95,7 @@ $pageTitle = $pageTitle ?? APP_NAME . ' – ' . APP_TAGLINE;
 $flashes = flash_get();
 $paymentAlertNotifs = [];
 if ($currentUser && !str_contains($_SERVER['PHP_SELF'] ?? '', '/auth/notifications.php')) {
-    $pNotifStmt = getDB()->prepare("SELECT id, title, message, link FROM notifications WHERE user_id = ? AND is_read = 0 AND type IN ('payment', 'rent') ORDER BY created_at DESC, id DESC LIMIT 3");
+    $pNotifStmt = getDB()->prepare("SELECT id, title, message, link FROM notifications WHERE user_id = ? AND is_notice = 0 AND is_read = 0 AND type IN ('payment', 'rent') ORDER BY created_at DESC, id DESC LIMIT 3");
     $pNotifStmt->execute([(int)$currentUser['id']]);
     $rawPaymentNotifs = $pNotifStmt->fetchAll();
     $poppedIds = array_map('intval', $_SESSION['popped_notif_ids'] ?? []);

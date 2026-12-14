@@ -15,7 +15,7 @@ if (!str_starts_with($relPath, 'storage/verifications/') || str_contains($relPat
 
 // Check authorization: Admin OR owner of this document
 if ($user['role'] !== 'admin') {
-    $chk1 = $pdo->prepare('SELECT id FROM user_verifications WHERE user_id = ? AND (id_document_path = ? OR ownership_doc_path = ?) LIMIT 1');
+    $chk1 = $pdo->prepare("SELECT id FROM moderation_requests WHERE request_type = 'kyc' AND user_id = ? AND (primary_doc_path = ? OR secondary_doc_path = ?) LIMIT 1");
     $chk1->execute([$user['id'], $relPath, $relPath]);
     $chk2 = $pdo->prepare('SELECT id FROM service_providers WHERE user_id = ? AND document_path = ? LIMIT 1');
     $chk2->execute([$user['id'], $relPath]);

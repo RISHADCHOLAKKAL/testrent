@@ -86,8 +86,11 @@ require_once ROOT_PATH . '/includes/header.php';
     </div>
 
     <div class="auth-form-pane">
-      <h2 style="margin:0 0 6px;">Welcome Back</h2>
-      <p style="color:var(--text-muted);font-size:0.9rem;margin:0 0 20px;">Sign in to manage your properties, visits, or rentals.</p>
+      <div style="margin-bottom:22px;">
+        <span class="badge badge-primary" style="margin-bottom:10px;"><i class="fas fa-lock"></i> Secure Sign In</span>
+        <h2 style="margin:0 0 6px;font-size:1.65rem;">Welcome Back</h2>
+        <p style="color:var(--text-muted);font-size:0.9rem;margin:0;">Sign in to manage your properties, visits, or rentals.</p>
+      </div>
 
       <?php if ($error): ?>
         <div class="alert alert-danger"><i class="fas fa-exclamation-triangle"></i><span><?= e($error) ?></span></div>
@@ -96,31 +99,65 @@ require_once ROOT_PATH . '/includes/header.php';
       <form method="POST">
         <?= csrf_field() ?>
         <div class="form-group">
-          <label class="form-label">Email Address</label>
-          <input type="email" name="email" id="loginEmail" class="form-control" required autofocus>
+          <label class="form-label" for="loginEmail">Email Address</label>
+          <div style="position:relative;">
+            <i class="fas fa-envelope" style="position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--text-muted);font-size:0.9rem;pointer-events:none;"></i>
+            <input type="email" name="email" id="loginEmail" class="form-control" style="padding-left:40px;" placeholder="you@example.com" required autofocus>
+          </div>
         </div>
         <div class="form-group">
-          <label class="form-label">Password</label>
-          <input type="password" name="password" id="loginPass" class="form-control" required>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <label class="form-label" for="loginPass" style="margin:0;">Password</label>
+            <a href="<?= BASE_URL ?>/auth/forgot_password.php" style="font-size:0.82rem;font-weight:600;">Forgot password?</a>
+          </div>
+          <div style="position:relative;">
+            <i class="fas fa-key" style="position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--text-muted);font-size:0.9rem;pointer-events:none;"></i>
+            <input type="password" name="password" id="loginPass" class="form-control" style="padding-left:40px;padding-right:42px;" placeholder="Enter your password" required>
+            <button type="button" id="toggleLoginPass" aria-label="Show password" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--text-muted);cursor:pointer;padding:6px;">
+              <i class="fas fa-eye"></i>
+            </button>
+          </div>
         </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;font-size:0.86rem;">
-          <a href="<?= BASE_URL ?>/auth/forgot_password.php">Forgot password?</a>
-        </div>
-        <button type="submit" class="btn btn-primary btn-lg" style="width:100%;">Sign In &rarr;</button>
+        <button type="submit" class="btn btn-primary btn-lg" style="width:100%;margin-top:6px;">Sign In &rarr;</button>
       </form>
 
-      <div class="code-box-soft" style="margin-top:20px;font-size:0.8rem;color:var(--text-muted);">
-        <strong>Demo Accounts (Password: <code>password</code>):</strong><br>
-        Admin: <code>admin@smarthome.local</code><br>
-        Owner: <code>rajesh.owner@smarthome.local</code><br>
-        Tenant: <code>arjun.tenant@smarthome.local</code>
+      <div class="code-box-soft" style="margin-top:22px;font-size:0.8rem;color:var(--text-muted);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+          <strong style="color:var(--secondary);">Quick Demo Sign-In</strong>
+          <span>Password: <code>password</code></span>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline btn-sm demo-fill-btn" data-email="admin@smarthome.local" style="font-size:0.76rem;padding:5px 10px;">Admin</button>
+          <button type="button" class="btn btn-outline btn-sm demo-fill-btn" data-email="rajesh.owner@smarthome.local" style="font-size:0.76rem;padding:5px 10px;">Owner</button>
+          <button type="button" class="btn btn-outline btn-sm demo-fill-btn" data-email="arjun.tenant@smarthome.local" style="font-size:0.76rem;padding:5px 10px;">Tenant</button>
+        </div>
       </div>
-      <p style="text-align:center;margin-top:16px;font-size:0.88rem;color:var(--text-muted);">
+      <p style="text-align:center;margin:18px 0 0;font-size:0.86rem;color:var(--text-muted);">
         New to Smart Home? <a href="<?= BASE_URL ?>/auth/register.php"><strong>Create Account</strong></a> &bull;
         <a href="<?= BASE_URL ?>/service_provider/register.php">Service Provider Sign Up</a>
       </p>
     </div>
   </div>
 </div>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const passEl = document.getElementById('loginPass');
+  const toggleBtn = document.getElementById('toggleLoginPass');
+  if (passEl && toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      const show = passEl.type === 'password';
+      passEl.type = show ? 'text' : 'password';
+      toggleBtn.innerHTML = show ? '<i class="fas fa-eye-slash"></i>' : '<i class="fas fa-eye"></i>';
+    });
+  }
+  document.querySelectorAll('.demo-fill-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const em = document.getElementById('loginEmail');
+      if (em) em.value = btn.dataset.email || '';
+      if (passEl) passEl.value = 'password';
+    });
+  });
+});
+</script>
 <?php require_once ROOT_PATH . '/includes/footer.php'; ?>
 

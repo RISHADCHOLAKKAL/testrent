@@ -54,7 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (empty($errors)) {
         $pdo->beginTransaction();
-        $pdo->prepare('INSERT INTO user_verifications (user_id, user_role, id_type, id_number_masked, id_document_path, ownership_doc_path, status) VALUES (?, ?, ?, ?, ?, ?, "pending")')
+        $pdo->prepare("INSERT INTO moderation_requests (request_type, user_id, user_role, category, reference_text, primary_doc_path, secondary_doc_path, status) VALUES ('kyc', ?, ?, ?, ?, ?, ?, 'pending')")
             ->execute([$uid, $docRole, $idType, $masked, $idUp['path'], $ownPath]);
         $pdo->prepare("UPDATE users SET verification_status = 'pending' WHERE id = ?")->execute([$uid]);
 
@@ -68,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$histStmt = $pdo->prepare('SELECT * FROM user_verifications WHERE user_id = ? ORDER BY created_at DESC');
+$histStmt = $pdo->prepare("SELECT id, user_id, user_role, category AS id_type, reference_text AS id_number_masked, primary_doc_path AS id_document_path, secondary_doc_path AS ownership_doc_path, status, admin_notes AS rejection_reason, reviewed_by, reviewed_at, created_at FROM moderation_requests WHERE request_type = 'kyc' AND user_id = ? ORDER BY created_at DESC");
 $histStmt->execute([$uid]);
 $history = $histStmt->fetchAll();
 

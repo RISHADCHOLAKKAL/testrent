@@ -6,7 +6,7 @@ $error = '';
 $pdo = getDB();
 
 $tokenHash = hash('sha256', $token);
-$stmt = $pdo->prepare('SELECT * FROM password_resets WHERE token_hash = ? AND used_at IS NULL AND expires_at > NOW() LIMIT 1');
+$stmt = $pdo->prepare('SELECT id AS user_id FROM users WHERE reset_token_hash = ? AND reset_used_at IS NULL AND reset_expires_at > NOW() LIMIT 1');
 $stmt->execute([$tokenHash]);
 $resetRow = $token ? $stmt->fetch() : null;
 
@@ -20,9 +20,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $resetRow) {
         $error = 'Passwords do not match.';
     } else {
         $pdo->beginTransaction();
-        $pdo->prepare('UPDATE users SET password_hash = ?, failed_login_attempts = 0, locked_until = NULL WHERE id = ?')
+        $pdo->prepare('UPDATE users SET password_hash = ?, failed_login_attempts = 0, locked_until = NULL, reset_used_at = NOW() WHERE id = ?')
             ->execute([password_hash($pw, PASSWORD_DEFAULT), $resetRow['user_id']]);
-        $pdo->prepare('UPDATE password_resets SET used_at = NOW() WHERE id = ?')->execute([$resetRow['id']]);
         $pdo->commit();
         flash_set('success', 'Password updated! Please sign in.');
         redirect('auth/login.php');

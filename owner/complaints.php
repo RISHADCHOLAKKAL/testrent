@@ -36,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $code = 'CMP-' . date('Y') . '-' . strtoupper(bin2hex(random_bytes(2)));
-        $pdo->prepare('INSERT INTO owner_complaints (complaint_code, owner_id, property_id, category, description, image_path, contact_phone, assigned_provider_id, job_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        $pdo->prepare("INSERT INTO service_tickets (ticket_code, ticket_source, requester_id, property_id, category, description, image_path, contact_phone, assigned_provider_id, job_status) VALUES (?, 'owner_complaint', ?, ?, ?, ?, ?, ?, ?, ?)")
             ->execute([$code, $uid, $pid, $cat, $desc, $imgPath, $phone, $sp ? (int)$sp['id'] : null, $sp ? 'Assigned' : 'Pending']);
 
         if ($sp) {
@@ -54,12 +54,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($act === 'forward_provider') {
         $cid = (int)($_POST['complaint_id'] ?? 0);
         $spId = (int)($_POST['provider_id'] ?? 0);
-        $cStmt = $pdo->prepare('SELECT * FROM owner_complaints WHERE id = ? AND owner_id = ? LIMIT 1');
+        $cStmt = $pdo->prepare("SELECT *, ticket_code AS complaint_code, requester_id AS owner_id FROM service_tickets WHERE id = ? AND ticket_source = 'owner_complaint' AND requester_id = ? LIMIT 1");
         $cStmt->execute([$cid, $uid]);
         $spStmt = $pdo->prepare("SELECT id, name, user_id FROM service_providers WHERE id = ? AND approval_status = 'approved' AND is_active = 1 LIMIT 1");
         $spStmt->execute([$spId]);
         if (($comp = $cStmt->fetch()) && ($sp = $spStmt->fetch())) {
-            $pdo->prepare("UPDATE owner_complaints SET assigned_provider_id = ?, job_status = 'Assigned' WHERE id = ?")->execute([$spId, $cid]);
+            $pdo->prepare("UPDATE service_tickets SET assigned_provider_id = ?, job_status = 'Assigned' WHERE id = ?")->execute([$spId, $cid]);
             if (!empty($sp['user_id'])) {
                 add_notification($pdo, (int)$sp['user_id'], 'service', 'New Service Assignment', $user['full_name'] . ' forwarded complaint ' . $comp['complaint_code'] . ' (' . $comp['category'] . ') to you.', 'service_provider/jobs.php');
             }
@@ -70,10 +70,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($act === 'quote_decision') {
         $qid = (int)($_POST['quotation_id'] ?? 0);
         $decision = $_POST['decision'] === 'approved' ? 'approved' : 'rejected';
-        $qStmt = $pdo->prepare('SELECT sq.*, oc.complaint_code, sp.user_id AS prov_uid FROM service_quotations sq JOIN owner_complaints oc ON oc.id = sq.complaint_id JOIN service_providers sp ON sp.id = sq.provider_id WHERE sq.id = ? AND oc.owner_id = ?');
+        $qStmt = $pdo->prepare("SELECT st.id, st.ticket_code AS complaint_code, st.assigned_provider_id AS provider_id, sp.user_id AS prov_uid FROM service_tickets st JOIN service_providers sp ON sp.id = st.assigned_provider_id WHERE st.id = ? AND st.ticket_source = 'owner_complaint' AND st.requester_id = ?");
         $qStmt->execute([$qid, $uid]);
         if ($q = $qStmt->fetch()) {
-            $pdo->prepare('UPDATE service_quotations SET status = ? WHERE id = ?')->execute([$decision, $qid]);
+            $pdo->prepare('UPDATE service_tickets SET quote_status = ? WHERE id = ?')->execute([$decision, $qid]);
             if ($q['prov_uid']) {
                 add_notification($pdo, (int)$q['prov_uid'], 'service', 'Quotation ' . ucfirst($decision), 'Your quote for ' . $q['complaint_code'] . ' was ' . $decision, 'service_provider/jobs.php');
             }
@@ -81,7 +81,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($act === 'accept_completion') {
         $cid = (int)($_POST['complaint_id'] ?? 0);
-        $cStmt = $pdo->prepare("SELECT * FROM owner_complaints WHERE id = ? AND owner_id = ? AND job_status = 'Completed' LIMIT 1");
+        $cStmt = $pdo->prepare("SELECT *, ticket_code AS complaint_code, requester_id AS owner_id FROM service_tickets WHERE id = ? AND ticket_source = 'owner_complaint' AND requester_id = ? AND job_status = 'Completed' LIMIT 1");
         $cStmt->execute([$cid, $uid]);
         if ($c = $cStmt->fetch()) {
             $res = accept_completed_service($pdo, $c);
@@ -91,13 +91,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $cid = (int)($_POST['complaint_id'] ?? 0);
         $rating = max(1, min(5, (int)($_POST['rating'] ?? 5)));
         $revText = trim($_POST['review_text'] ?? '');
-        $cStmt = $pdo->prepare("SELECT * FROM owner_complaints WHERE id = ? AND owner_id = ? AND job_status = 'Completed' LIMIT 1");
+        $cStmt = $pdo->prepare("SELECT *, ticket_code AS complaint_code, requester_id AS owner_id FROM service_tickets WHERE id = ? AND ticket_source = 'owner_complaint' AND requester_id = ? AND job_status = 'Completed' LIMIT 1");
         $cStmt->execute([$cid, $uid]);
         if ($c = $cStmt->fetch()) {
             accept_completed_service($pdo, $c);
-            $pdo->prepare('UPDATE owner_complaints SET owner_rating = ?, owner_review = ?, reviewed_at = NOW() WHERE id = ? AND owner_id = ?')
+            $pdo->prepare('UPDATE service_tickets SET rating = ?, review_text = ?, reviewed_at = NOW() WHERE id = ? AND requester_id = ?')
                 ->execute([$rating, $revText, $cid, $uid]);
-            $pdo->prepare('UPDATE service_providers SET rating = (SELECT COALESCE(AVG(owner_rating), 4.5) FROM owner_complaints WHERE assigned_provider_id = ? AND owner_rating IS NOT NULL) WHERE id = ?')
+            $pdo->prepare("UPDATE service_providers SET rating = (SELECT COALESCE(AVG(rating), 4.5) FROM service_tickets WHERE ticket_source = 'owner_complaint' AND assigned_provider_id = ? AND rating IS NOT NULL) WHERE id = ?")
                 ->execute([$c['assigned_provider_id'], $c['assigned_provider_id']]);
             flash_set('success', 'Completion accepted and review saved!');
         }
@@ -112,18 +112,19 @@ $props = $myProps->fetchAll();
 $cats = $pdo->query("SELECT name FROM lookup_categories WHERE group_type = 'service_category' AND is_active = 1 ORDER BY name ASC")->fetchAll(PDO::FETCH_COLUMN);
 $activeProviders = $pdo->query("SELECT id, name, category, district, locality, phone, user_id FROM service_providers WHERE approval_status = 'approved' AND is_active = 1 ORDER BY user_id IS NOT NULL DESC, category ASC, name ASC")->fetchAll();
 
-$ticketsStmt = $pdo->prepare('SELECT mt.*, p.title AS property_title, u.full_name AS tenant_name FROM maintenance_tickets mt JOIN properties p ON p.id = mt.property_id JOIN users u ON u.id = mt.tenant_id WHERE p.owner_id = ? ORDER BY mt.is_emergency DESC, mt.created_at DESC');
+$ticketsStmt = $pdo->prepare("SELECT mt.*, mt.ticket_code AS ticket_number, mt.requester_id AS tenant_id, mt.image_path AS photo_path, mt.job_status AS status, mt.review_text AS tenant_feedback, mt.rating AS tenant_rating, p.title AS property_title, u.full_name AS tenant_name FROM service_tickets mt JOIN properties p ON p.id = mt.property_id JOIN users u ON u.id = mt.requester_id WHERE mt.ticket_source = 'tenant_maintenance' AND p.owner_id = ? ORDER BY mt.is_emergency DESC, mt.created_at DESC");
 $ticketsStmt->execute([$uid]);
 $ticketList = $ticketsStmt->fetchAll();
 
-$complaints = $pdo->prepare('
-    SELECT oc.*, p.title AS property_title, sp.name AS provider_name, sp.phone AS provider_phone
-    FROM owner_complaints oc
+$complaints = $pdo->prepare("
+    SELECT oc.*, oc.ticket_code AS complaint_code, oc.requester_id AS owner_id, oc.rating AS owner_rating, oc.review_text AS owner_review,
+           p.title AS property_title, sp.name AS provider_name, sp.phone AS provider_phone
+    FROM service_tickets oc
     JOIN properties p ON p.id = oc.property_id
     LEFT JOIN service_providers sp ON sp.id = oc.assigned_provider_id
-    WHERE oc.owner_id = ?
+    WHERE oc.ticket_source = 'owner_complaint' AND oc.requester_id = ?
     ORDER BY oc.created_at DESC
-');
+");
 $complaints->execute([$uid]);
 $list = $complaints->fetchAll();
 
@@ -151,7 +152,7 @@ require_once ROOT_PATH . '/includes/header.php';
         <div class="card"><p style="color:var(--text-muted);margin:0;">No tenant maintenance tickets yet.</p></div>
       <?php else: ?>
         <?php foreach ($ticketList as $t):
-          $lcStmt = $pdo->prepare("SELECT oc.*, sp.name AS provider_name, (SELECT estimated_amount FROM service_quotations sq WHERE sq.complaint_id = oc.id ORDER BY sq.created_at DESC LIMIT 1) AS quote_amount FROM owner_complaints oc LEFT JOIN service_providers sp ON sp.id = oc.assigned_provider_id WHERE oc.owner_id = ? AND oc.property_id = ? AND oc.description LIKE ? ORDER BY oc.id DESC LIMIT 1");
+          $lcStmt = $pdo->prepare("SELECT oc.*, oc.ticket_code AS complaint_code, sp.name AS provider_name, oc.estimated_amount AS quote_amount FROM service_tickets oc LEFT JOIN service_providers sp ON sp.id = oc.assigned_provider_id WHERE oc.ticket_source = 'owner_complaint' AND oc.requester_id = ? AND oc.property_id = ? AND oc.description LIKE ? ORDER BY oc.id DESC LIMIT 1");
           $lcStmt->execute([$uid, $t['property_id'], '[Tenant Ticket ' . $t['ticket_number'] . ']%']);
           $linkedComp = $lcStmt->fetch();
           $compMeta = $linkedComp ? parse_provider_completion($linkedComp['provider_notes'] ?? null) : null;
@@ -277,13 +278,12 @@ require_once ROOT_PATH . '/includes/header.php';
 
       <div style="grid-column:span 2;display:grid;gap:16px;">
         <?php foreach ($list as $c):
-          $qStmt = $pdo->prepare('SELECT * FROM service_quotations WHERE complaint_id = ? ORDER BY created_at DESC LIMIT 1');
-          $qStmt->execute([$c['id']]);
-          $quote = $qStmt->fetch();
-
-          $pStmt = $pdo->prepare("SELECT * FROM service_payments WHERE complaint_id = ? AND payment_status = 'paid' LIMIT 1");
-          $pStmt->execute([$c['id']]);
-          $paid = $pStmt->fetch();
+          $quote = ($c['quote_status'] !== 'none' && $c['estimated_amount'] !== null)
+            ? ['id' => $c['id'], 'estimated_amount' => $c['estimated_amount'], 'notes' => $c['quote_notes'], 'status' => $c['quote_status']]
+            : null;
+          $paid = ($c['payment_status'] === 'paid')
+            ? ['id' => $c['id'], 'amount' => $c['estimated_amount'], 'receipt_number' => $c['receipt_number'], 'payment_status' => $c['payment_status']]
+            : null;
 
           $rev = !empty($c['owner_rating']) ? ['rating' => $c['owner_rating'], 'review_text' => $c['owner_review']] : null;
         ?>

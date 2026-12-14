@@ -4,27 +4,7 @@ $user = require_login();
 $pdo = getDB();
 $uid = (int)$user['id'];
 
-// Ensure table exists even if upgrade_v4.sql hasn't been imported manually
-$pdo->exec("
-    CREATE TABLE IF NOT EXISTS `final_quality_checks` (
-      `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
-      `agreement_id` INT UNSIGNED NOT NULL,
-      `property_id` INT UNSIGNED NOT NULL,
-      `submitted_by` INT UNSIGNED NOT NULL,
-      `submitted_role` ENUM('owner', 'tenant') NOT NULL,
-      `visit_date` DATE NOT NULL,
-      `items_json` TEXT NOT NULL,
-      `overall_notes` TEXT NULL,
-      `status` ENUM('pending_confirmation', 'confirmed', 'revision_requested') NOT NULL DEFAULT 'pending_confirmation',
-      `confirmed_by` INT UNSIGNED NULL,
-      `confirmed_at` DATETIME NULL,
-      `opposite_remarks` TEXT NULL,
-      `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      PRIMARY KEY (`id`),
-      UNIQUE KEY `uq_fqc_agr` (`agreement_id`)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-");
+// Final Quality Check data is stored directly on rental_agreements (fqc_* columns)
 
 // Fetch all agreements for this user (or admin)
 $portalParam = $_GET['portal'] ?? '';
@@ -35,12 +15,11 @@ $agrsStmt = $pdo->prepare('
     SELECT ra.id, ra.agreement_code, ra.property_id, ra.owner_id, ra.tenant_id, ra.status AS agr_status,
            p.title AS property_title, p.locality, p.district,
            o.full_name AS owner_name, t.full_name AS tenant_name,
-           fqc.status AS fqc_status
+           ra.fqc_status
     FROM rental_agreements ra
     JOIN properties p ON p.id = ra.property_id
     JOIN users o ON o.id = ra.owner_id
     JOIN users t ON t.id = ra.tenant_id
-    LEFT JOIN final_quality_checks fqc ON fqc.agreement_id = ra.id
     WHERE (ra.owner_id = ? OR ra.tenant_id = ? OR ? = "admin")
     ORDER BY ra.created_at DESC
 ');
@@ -72,7 +51,7 @@ $checkItemsList = [
 
 $fqc = null;
 if ($agr) {
-    $fqcStmt = $pdo->prepare('SELECT fqc.*, su.full_name AS submitted_name, cu.full_name AS confirmed_name FROM final_quality_checks fqc JOIN users su ON su.id = fqc.submitted_by LEFT JOIN users cu ON cu.id = fqc.confirmed_by WHERE fqc.agreement_id = ? LIMIT 1');
+    $fqcStmt = $pdo->prepare('SELECT ra.id, ra.id AS agreement_id, ra.property_id, ra.fqc_submitted_by AS submitted_by, ra.fqc_submitted_role AS submitted_role, ra.fqc_visit_date AS visit_date, ra.fqc_items_json AS items_json, ra.fqc_overall_notes AS overall_notes, ra.fqc_status AS status, ra.fqc_confirmed_by AS confirmed_by, ra.fqc_confirmed_at AS confirmed_at, ra.fqc_opposite_remarks AS opposite_remarks, su.full_name AS submitted_name, cu.full_name AS confirmed_name FROM rental_agreements ra JOIN users su ON su.id = ra.fqc_submitted_by LEFT JOIN users cu ON cu.id = ra.fqc_confirmed_by WHERE ra.id = ? AND ra.fqc_status IS NOT NULL LIMIT 1');
     $fqcStmt->execute([$agrId]);
     $fqc = $fqcStmt->fetch();
 }
@@ -99,13 +78,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $agr) {
         }
         $json = json_encode($itemsData);
 
-        if ($fqc) {
-            $pdo->prepare("UPDATE final_quality_checks SET submitted_by=?, submitted_role=?, visit_date=?, items_json=?, overall_notes=?, status='pending_confirmation', confirmed_by=NULL, confirmed_at=NULL WHERE id=?")
-                ->execute([$uid, $myRole, $visitDate, $json, $overallNotes, $fqc['id']]);
-        } else {
-            $pdo->prepare("INSERT INTO final_quality_checks (agreement_id, property_id, submitted_by, submitted_role, visit_date, items_json, overall_notes, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending_confirmation')")
-                ->execute([$agrId, $agr['property_id'], $uid, $myRole, $visitDate, $json, $overallNotes]);
-        }
+        $pdo->prepare("UPDATE rental_agreements SET fqc_submitted_by=?, fqc_submitted_role=?, fqc_visit_date=?, fqc_items_json=?, fqc_overall_notes=?, fqc_status='pending_confirmation', fqc_confirmed_by=NULL, fqc_confirmed_at=NULL, fqc_created_at=COALESCE(fqc_created_at, NOW()), fqc_updated_at=NOW() WHERE id=?")
+            ->execute([$uid, $myRole, $visitDate, $json, $overallNotes, $agrId]);
         add_notification($pdo, $otherId, 'agreement', 'Confirm Final Visit & Quality Check', $user['full_name'] . ' submitted the final quality/items check for ' . $agr['property_title'] . '. Please confirm before signing.', 'public/final_quality_check.php?agreement_id=' . $agrId);
         flash_set('success', 'Final Visit & Quality Check submitted! Waiting for the opposite party to confirm.');
         redirect('public/final_quality_check.php?agreement_id=' . $agrId);
@@ -113,8 +87,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $agr) {
 
     if ($action === 'confirm_check' && $fqc && ((int)$fqc['submitted_by'] !== $uid || $fqc['submitted_role'] !== $myRole)) {
         $oppRemarks = trim($_POST['opposite_remarks'] ?? '');
-        $pdo->prepare("UPDATE final_quality_checks SET status='confirmed', confirmed_by=?, confirmed_at=NOW(), opposite_remarks=? WHERE id=?")
-            ->execute([$uid, $oppRemarks, $fqc['id']]);
+        $pdo->prepare("UPDATE rental_agreements SET fqc_status='confirmed', fqc_confirmed_by=?, fqc_confirmed_at=NOW(), fqc_opposite_remarks=?, fqc_updated_at=NOW() WHERE id=?")
+            ->execute([$uid, $oppRemarks, $agrId]);
         add_notification($pdo, (int)$fqc['submitted_by'], 'agreement', 'Quality Check Confirmed!', $user['full_name'] . ' confirmed the Final Visit & Quality Check for ' . $agr['property_title'] . '. Proceed to Agreement E-Sign.', 'public/agreement_esign.php?id=' . $agrId);
         flash_set('success', 'Final Visit & Quality Check confirmed and locked! You can now proceed to Agreement & E-Sign.');
         redirect('public/final_quality_check.php?agreement_id=' . $agrId . '&portal=' . urlencode($dashSection));
@@ -122,8 +96,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $agr) {
 
     if ($action === 'request_revision' && $fqc && ((int)$fqc['submitted_by'] !== $uid || $fqc['submitted_role'] !== $myRole)) {
         $oppRemarks = trim($_POST['opposite_remarks'] ?? 'Please update item details.');
-        $pdo->prepare("UPDATE final_quality_checks SET status='revision_requested', opposite_remarks=? WHERE id=?")
-            ->execute([$oppRemarks, $fqc['id']]);
+        $pdo->prepare("UPDATE rental_agreements SET fqc_status='revision_requested', fqc_opposite_remarks=?, fqc_updated_at=NOW() WHERE id=?")
+            ->execute([$oppRemarks, $agrId]);
         add_notification($pdo, (int)$fqc['submitted_by'], 'agreement', 'Quality Check Revision Requested', $user['full_name'] . ' requested a revision: ' . $oppRemarks, 'public/final_quality_check.php?agreement_id=' . $agrId);
         flash_set('warning', 'Revision requested. The submitting party has been notified.');
         redirect('public/final_quality_check.php?agreement_id=' . $agrId);

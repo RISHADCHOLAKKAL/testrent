@@ -17,7 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'upload_doc' && !empty($_FILES['doc_file']['name'])) {
             $up = upload_file($_FILES['doc_file'], 'documents', ['application/pdf' => 'pdf', 'image/jpeg' => 'jpg', 'image/png' => 'png'], 5242880);
             if ($up['ok']) {
-                $pdo->prepare('INSERT INTO agreement_documents (agreement_id, uploaded_by, document_type, title, file_path) VALUES (?, ?, ?, ?, ?)')
+                $pdo->prepare("INSERT INTO media_documents (entity_type, entity_id, uploaded_by, doc_type, title, file_path) VALUES ('agreement', ?, ?, ?, ?, ?)")
                     ->execute([$agrId, $uid, $_POST['document_type'] ?? 'signed_agreement', trim($_POST['doc_title'] ?? 'Agreement Document'), $up['path']]);
                 flash_set('success', 'Document uploaded to Digital Vault.');
             } else {
@@ -61,7 +61,7 @@ require_once ROOT_PATH . '/includes/header.php';
     <p style="color:var(--text-muted);font-size:0.88rem;">Note: Generated agreement records are for structured tracking and do not constitute legally executed e-signatures unless a valid signing mechanism is used.</p>
 
     <?php foreach ($list as $a):
-      $docs = $pdo->prepare('SELECT * FROM agreement_documents WHERE agreement_id = ? ORDER BY created_at DESC');
+      $docs = $pdo->prepare("SELECT id, entity_id AS agreement_id, uploaded_by, doc_type AS document_type, title, file_path, created_at FROM media_documents WHERE entity_type = 'agreement' AND entity_id = ? ORDER BY created_at DESC");
       $docs->execute([$a['id']]);
       $docRows = $docs->fetchAll();
     ?>

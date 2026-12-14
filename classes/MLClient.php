@@ -191,7 +191,7 @@ class MLClient
         }
 
         try {
-            $log = $pdo->prepare("INSERT INTO ml_logs (log_type, property_id, user_id, payload_json, predicted_value, min_range, max_range, confidence, model_source) VALUES ('rent_prediction', ?, ?, ?, ?, ?, ?, ?, ?)");
+            $log = $pdo->prepare("INSERT INTO analytics_logs (event_type, property_id, user_id, payload_json, predicted_value, min_range, max_range, confidence, model_source) VALUES ('rent_prediction', ?, ?, ?, ?, ?, ?, ?, ?)");
             $log->execute([
                 $propertyId,
                 $userId,
@@ -217,19 +217,20 @@ class MLClient
         $prefBhk = null;
 
         if ($userId) {
-            $s = $pdo->prepare('SELECT district, max_rent, bhk FROM search_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT 1');
+            $s = $pdo->prepare("SELECT district, payload_json FROM analytics_logs WHERE event_type = 'search' AND user_id = ? ORDER BY created_at DESC LIMIT 1");
             $s->execute([$userId]);
             if ($row = $s->fetch()) {
                 $prefDistrict = $row['district'];
-                $prefMaxRent = $row['max_rent'];
-                $prefBhk = $row['bhk'];
+                $pl = json_decode($row['payload_json'] ?? '{}', true) ?: [];
+                $prefMaxRent = $pl['max_rent'] ?? null;
+                $prefBhk = $pl['bhk'] ?? ($pl['bedrooms'] ?? null);
             }
         }
 
         // SQL recommendation engine
         $sql = "
             SELECT p.*,
-                   (SELECT image_path FROM property_images WHERE property_id = p.id ORDER BY is_primary DESC, id ASC LIMIT 1) AS primary_image,
+                   (SELECT file_path FROM media_documents WHERE entity_type = 'property' AND entity_id = p.id ORDER BY is_primary DESC, id ASC LIMIT 1) AS primary_image,
                    u.is_verified_owner
             FROM properties p
             JOIN users u ON u.id = p.owner_id

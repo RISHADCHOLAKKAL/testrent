@@ -14,8 +14,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $prio = $_POST['priority'] ?? 'Normal';
         $exp = $_POST['expires_on'] ?: null;
 
-        $pdo->prepare('INSERT INTO notice_board (owner_id, property_id, title, message, priority, expires_on) VALUES (?, ?, ?, ?, ?, ?)')
-            ->execute([$uid, $propId, $title, $msg, $prio, $exp]);
+        $pdo->prepare("INSERT INTO notifications (user_id, is_notice, owner_id, property_id, type, title, message, priority, expires_on, is_read) VALUES (?, 1, ?, ?, 'notice_board', ?, ?, ?, ?, 1)")
+            ->execute([$uid, $uid, $propId, $title, $msg, $prio, $exp]);
 
         // Notify affected tenants
         $tSql = $propId
@@ -29,7 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash_set('success', 'Notice published to tenant notice board.');
     } elseif ($act === 'delete_notice') {
         $nid = (int)($_POST['notice_id'] ?? 0);
-        $pdo->prepare('DELETE FROM notice_board WHERE id = ? AND owner_id = ?')->execute([$nid, $uid]);
+        $pdo->prepare('DELETE FROM notifications WHERE id = ? AND is_notice = 1 AND owner_id = ?')->execute([$nid, $uid]);
         flash_set('info', 'Notice removed.');
     }
     redirect('owner/notice_board.php');
@@ -39,7 +39,7 @@ $props = $pdo->prepare('SELECT id, title FROM properties WHERE owner_id = ?');
 $props->execute([$uid]);
 $myProps = $props->fetchAll();
 
-$notices = $pdo->prepare('SELECT nb.*, p.title AS property_title FROM notice_board nb LEFT JOIN properties p ON p.id = nb.property_id WHERE nb.owner_id = ? ORDER BY nb.created_at DESC');
+$notices = $pdo->prepare('SELECT nb.*, p.title AS property_title FROM notifications nb LEFT JOIN properties p ON p.id = nb.property_id WHERE nb.is_notice = 1 AND nb.owner_id = ? ORDER BY nb.created_at DESC');
 $notices->execute([$uid]);
 $list = $notices->fetchAll();
 

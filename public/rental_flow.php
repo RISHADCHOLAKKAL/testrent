@@ -47,12 +47,12 @@ if ($isOwner) {
 
     $payStmt = $pdo->prepare('
         SELECT rp.*, p.title AS property_title, u.full_name AS tenant_name,
-               pr.id AS record_id, pr.transaction_ref, pr.payment_method, pr.status AS rec_status, pr.receipt_path
+               rp.id AS record_id, rp.latest_transaction_ref AS transaction_ref, rp.latest_payment_method AS payment_method,
+               IF(rp.status="paid","verified",IF(rp.status="verification_pending","submitted",NULL)) AS rec_status, rp.receipt_path
         FROM rent_payments rp
         JOIN rental_agreements ra ON ra.id = rp.agreement_id
         JOIN properties p ON p.id = rp.property_id
         JOIN users u ON u.id = rp.tenant_id
-        LEFT JOIN payment_records pr ON pr.rent_payment_id = rp.id
         WHERE ra.owner_id = ?
         ORDER BY FIELD(rp.billing_month, "ADVANCE") DESC, rp.due_date DESC, rp.id DESC
     ');
@@ -121,7 +121,7 @@ if ($isOwner) {
     $agrStmt->execute([$uid]);
     $agreements = $agrStmt->fetchAll();
 
-    $payStmt = $pdo->prepare('SELECT rp.*, p.title AS property_title, pr.transaction_ref, pr.gateway_payment_id, pr.receipt_number, pr.status AS rec_status FROM rent_payments rp JOIN properties p ON p.id = rp.property_id LEFT JOIN payment_records pr ON pr.rent_payment_id = rp.id WHERE rp.tenant_id = ? ORDER BY FIELD(rp.billing_month, "ADVANCE") DESC, rp.due_date DESC, rp.id DESC');
+    $payStmt = $pdo->prepare('SELECT rp.*, p.title AS property_title, rp.latest_transaction_ref AS transaction_ref, rp.gateway_payment_id, rp.receipt_number, IF(rp.status="paid","verified",IF(rp.status="verification_pending","submitted",NULL)) AS rec_status FROM rent_payments rp JOIN properties p ON p.id = rp.property_id WHERE rp.tenant_id = ? ORDER BY FIELD(rp.billing_month, "ADVANCE") DESC, rp.due_date DESC, rp.id DESC');
     $payStmt->execute([$uid]);
     $payments = $payStmt->fetchAll();
 }
@@ -140,11 +140,13 @@ $fqcByAgreement = [];
 $fqcPendingCount = 0;
 try {
     $fqcStmt = $pdo->prepare('
-        SELECT fqc.*, u.full_name AS submitted_name
-        FROM final_quality_checks fqc
-        JOIN rental_agreements ra ON ra.id = fqc.agreement_id
-        JOIN users u ON u.id = fqc.submitted_by
-        WHERE ' . ($isOwner ? 'ra.owner_id = ?' : 'ra.tenant_id = ?')
+        SELECT ra.id AS agreement_id, ra.property_id, ra.fqc_submitted_by AS submitted_by, ra.fqc_submitted_role AS submitted_role,
+               ra.fqc_visit_date AS visit_date, ra.fqc_items_json AS items_json, ra.fqc_overall_notes AS overall_notes,
+               ra.fqc_status AS status, ra.fqc_confirmed_by AS confirmed_by, ra.fqc_confirmed_at AS confirmed_at,
+               ra.fqc_opposite_remarks AS opposite_remarks, u.full_name AS submitted_name
+        FROM rental_agreements ra
+        JOIN users u ON u.id = ra.fqc_submitted_by
+        WHERE ra.fqc_status IS NOT NULL AND ' . ($isOwner ? 'ra.owner_id = ?' : 'ra.tenant_id = ?')
     );
     $fqcStmt->execute([$uid]);
     foreach ($fqcStmt->fetchAll() as $fr) {
@@ -195,7 +197,7 @@ $renderAgreementCard = function (array $a, bool $isPast = false) use ($pdo, $isO
     };
     $docRows = [];
     if ($isOwner) {
-        $docs = $pdo->prepare('SELECT * FROM agreement_documents WHERE agreement_id = ? ORDER BY created_at DESC');
+        $docs = $pdo->prepare("SELECT id, entity_id AS agreement_id, uploaded_by, doc_type AS document_type, title, file_path, created_at FROM media_documents WHERE entity_type = 'agreement' AND entity_id = ? ORDER BY created_at DESC");
         $docs->execute([$a['id']]);
         $docRows = $docs->fetchAll();
     }

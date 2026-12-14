@@ -19,7 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($up['ok']) $photo = $up['path'];
         }
         $tNum = 'TKT-' . date('Y') . '-' . strtoupper(bin2hex(random_bytes(2)));
-        $pdo->prepare('INSERT INTO maintenance_tickets (ticket_number, property_id, tenant_id, category, priority, is_emergency, title, description, photo_path) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        $pdo->prepare("INSERT INTO service_tickets (ticket_code, ticket_source, property_id, requester_id, category, priority, is_emergency, title, description, image_path, job_status) VALUES (?, 'tenant_maintenance', ?, ?, ?, ?, ?, ?, ?, ?, 'Open')")
             ->execute([
                 $tNum, $pid, $uid,
                 $_POST['category'] ?? 'Other',
@@ -37,14 +37,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash_set('success', 'Maintenance ticket ' . $tNum . ' created.');
     } elseif ($action === 'feedback') {
         $tid = (int)($_POST['ticket_id'] ?? 0);
-        $pdo->prepare('UPDATE maintenance_tickets SET tenant_feedback = ?, tenant_rating = ? WHERE id = ? AND tenant_id = ?')
+        $pdo->prepare("UPDATE service_tickets SET review_text = ?, rating = ? WHERE id = ? AND ticket_source = 'tenant_maintenance' AND requester_id = ?")
             ->execute([trim($_POST['tenant_feedback'] ?? ''), (int)($_POST['tenant_rating'] ?? 5), $tid, $uid]);
         flash_set('success', 'Feedback submitted.');
     }
     redirect('tenant/maintenance.php');
 }
 
-$tickets = $pdo->prepare('SELECT mt.*, p.title AS property_title FROM maintenance_tickets mt JOIN properties p ON p.id = mt.property_id WHERE mt.tenant_id = ? ORDER BY mt.created_at DESC');
+$tickets = $pdo->prepare("SELECT mt.*, mt.ticket_code AS ticket_number, mt.job_status AS status, mt.image_path AS photo_path, mt.review_text AS tenant_feedback, mt.rating AS tenant_rating, p.title AS property_title FROM service_tickets mt JOIN properties p ON p.id = mt.property_id WHERE mt.ticket_source = 'tenant_maintenance' AND mt.requester_id = ? ORDER BY mt.created_at DESC");
 $tickets->execute([$uid]);
 $list = $tickets->fetchAll();
 

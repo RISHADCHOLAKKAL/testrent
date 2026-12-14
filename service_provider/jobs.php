@@ -14,28 +14,28 @@ if ($spId && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $cid = (int)($_POST['complaint_id'] ?? 0);
     $act = $_POST['action'] ?? '';
 
-    $cStmt = $pdo->prepare('SELECT * FROM owner_complaints WHERE id = ? AND assigned_provider_id = ? LIMIT 1');
+    $cStmt = $pdo->prepare("SELECT *, ticket_code AS complaint_code, requester_id AS owner_id FROM service_tickets WHERE id = ? AND ticket_source = 'owner_complaint' AND assigned_provider_id = ? LIMIT 1");
     $cStmt->execute([$cid, $spId]);
     if ($comp = $cStmt->fetch()) {
         if ($act === 'accept') {
-            $pdo->prepare("UPDATE owner_complaints SET job_status = 'Accepted' WHERE id = ?")->execute([$cid]);
+            $pdo->prepare("UPDATE service_tickets SET job_status = 'Accepted' WHERE id = ?")->execute([$cid]);
             add_notification($pdo, (int)$comp['owner_id'], 'service', 'Service Request Accepted', $sp['name'] . ' accepted complaint ' . $comp['complaint_code'], 'owner/complaints.php');
             flash_set('success', 'Job accepted! You can now submit a quotation.');
         } elseif ($act === 'reject') {
-            $pdo->prepare("UPDATE owner_complaints SET job_status = 'Rejected', provider_notes = ? WHERE id = ?")->execute([trim($_POST['reason'] ?? 'Provider unavailable'), $cid]);
+            $pdo->prepare("UPDATE service_tickets SET job_status = 'Rejected', provider_notes = ? WHERE id = ?")->execute([trim($_POST['reason'] ?? 'Provider unavailable'), $cid]);
             add_notification($pdo, (int)$comp['owner_id'], 'service', 'Service Request Rejected', $sp['name'] . ' could not accept ' . $comp['complaint_code'], 'owner/complaints.php');
             flash_set('info', 'Request rejected.');
         } elseif ($act === 'submit_quote') {
             $amt = max(1, (float)($_POST['estimated_amount'] ?? 0));
             $notes = trim($_POST['notes'] ?? '');
-            $pdo->prepare('INSERT INTO service_quotations (complaint_id, provider_id, estimated_amount, notes, status) VALUES (?, ?, ?, ?, "pending")')
-                ->execute([$cid, $spId, $amt, $notes]);
+            $pdo->prepare("UPDATE service_tickets SET estimated_amount = ?, quote_notes = ?, quote_status = 'pending', quoted_at = NOW() WHERE id = ?")
+                ->execute([$amt, $notes, $cid]);
             add_notification($pdo, (int)$comp['owner_id'], 'service', 'New Service Quotation', $sp['name'] . ' submitted a quote of ' . format_inr($amt) . ' for ' . $comp['complaint_code'], 'owner/complaints.php');
             flash_set('success', 'Quotation submitted to Owner.');
         } elseif ($act === 'update_status') {
             $newSt = $_POST['job_status'] ?? 'In Progress';
             if ($newSt === 'In Progress') {
-                $pdo->prepare('UPDATE owner_complaints SET job_status = ? WHERE id = ?')->execute([$newSt, $cid]);
+                $pdo->prepare('UPDATE service_tickets SET job_status = ? WHERE id = ?')->execute([$newSt, $cid]);
                 add_notification($pdo, (int)$comp['owner_id'], 'service', 'Job Status: In Progress', 'Complaint ' . $comp['complaint_code'] . ' marked as In Progress', 'owner/complaints.php');
                 flash_set('success', 'Job status updated to In Progress.');
             } elseif ($newSt === 'Completed') {
@@ -47,18 +47,16 @@ if ($spId && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     'owner_accepted' => false,
                 ], JSON_UNESCAPED_UNICODE);
 
-                $pdo->prepare("UPDATE owner_complaints SET job_status = 'Completed', provider_notes = ? WHERE id = ?")
-                    ->execute([$payload, $cid]);
+                $pdo->prepare("UPDATE service_tickets SET job_status = 'Completed', provider_notes = ?, actual_cost = ? WHERE id = ?")
+                    ->execute([$payload, $actualCost, $cid]);
 
-                $qLatest = $pdo->prepare('SELECT id, status FROM service_quotations WHERE complaint_id = ? ORDER BY created_at DESC LIMIT 1');
-                $qLatest->execute([$cid]);
-                $lq = $qLatest->fetch();
-                if ((!$lq || $lq['status'] === 'rejected') && $actualCost > 0) {
-                    $pdo->prepare('INSERT INTO service_quotations (complaint_id, provider_id, estimated_amount, notes, status) VALUES (?, ?, ?, ?, "pending")')
-                        ->execute([$cid, $spId, $actualCost, $compNotes ?: 'Final service charge']);
-                } elseif ($lq && $lq['status'] === 'pending' && $actualCost > 0) {
-                    $pdo->prepare('UPDATE service_quotations SET estimated_amount = ?, notes = COALESCE(NULLIF(?, ""), notes) WHERE id = ?')
-                        ->execute([$actualCost, $compNotes, $lq['id']]);
+                $lqStatus = $comp['quote_status'] ?? 'none';
+                if (($lqStatus === 'none' || $lqStatus === 'rejected') && $actualCost > 0) {
+                    $pdo->prepare("UPDATE service_tickets SET estimated_amount = ?, quote_notes = ?, quote_status = 'pending', quoted_at = NOW() WHERE id = ?")
+                        ->execute([$actualCost, $compNotes ?: 'Final service charge', $cid]);
+                } elseif ($lqStatus === 'pending' && $actualCost > 0) {
+                    $pdo->prepare('UPDATE service_tickets SET estimated_amount = ?, quote_notes = COALESCE(NULLIF(?, ""), quote_notes) WHERE id = ?')
+                        ->execute([$actualCost, $compNotes, $cid]);
                 }
 
                 add_notification($pdo, (int)$comp['owner_id'], 'service', 'Service Completed – Review & Accept', $sp['name'] . ' marked ' . $comp['complaint_code'] . ' as Completed (Actual Cost: ' . format_inr($actualCost) . '). Please review and accept.', 'owner/complaints.php');
@@ -71,15 +69,16 @@ if ($spId && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $jobs = [];
 if ($spId) {
-    $jStmt = $pdo->prepare('
-        SELECT oc.*, p.title AS property_title, p.full_address, p.district, p.locality,
+    $jStmt = $pdo->prepare("
+        SELECT oc.*, oc.ticket_code AS complaint_code, oc.requester_id AS owner_id,
+               p.title AS property_title, p.full_address, p.district, p.locality,
                u.full_name AS owner_name, u.email AS owner_email
-        FROM owner_complaints oc
+        FROM service_tickets oc
         JOIN properties p ON p.id = oc.property_id
-        JOIN users u ON u.id = oc.owner_id
-        WHERE oc.assigned_provider_id = ?
+        JOIN users u ON u.id = oc.requester_id
+        WHERE oc.ticket_source = 'owner_complaint' AND oc.assigned_provider_id = ?
         ORDER BY oc.updated_at DESC
-    ');
+    ");
     $jStmt->execute([$spId]);
     $jobs = $jStmt->fetchAll();
 }
@@ -97,9 +96,9 @@ require_once ROOT_PATH . '/includes/header.php';
       <div class="card"><p style="color:var(--text-muted);">No assigned service requests yet.</p></div>
     <?php else: ?>
       <?php foreach ($jobs as $j):
-        $qStmt = $pdo->prepare('SELECT * FROM service_quotations WHERE complaint_id = ? ORDER BY created_at DESC LIMIT 1');
-        $qStmt->execute([$j['id']]);
-        $quote = $qStmt->fetch();
+        $quote = ($j['quote_status'] !== 'none' && $j['estimated_amount'] !== null)
+          ? ['id' => $j['id'], 'estimated_amount' => $j['estimated_amount'], 'notes' => $j['quote_notes'], 'status' => $j['quote_status']]
+          : null;
       ?>
         <div class="card" style="margin-bottom:18px;">
           <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">

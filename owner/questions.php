@@ -8,17 +8,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf();
     $qid = (int)($_POST['question_id'] ?? 0);
     $reply = trim($_POST['reply_text'] ?? '');
-    $qStmt = $pdo->prepare('SELECT pq.*, p.title AS property_title FROM property_questions pq JOIN properties p ON p.id = pq.property_id WHERE pq.id = ? AND pq.owner_id = ? LIMIT 1');
+    $qStmt = $pdo->prepare("SELECT pq.id, pq.property_id, pq.sender_id AS tenant_id, pq.receiver_id AS owner_id, p.title AS property_title FROM messages pq JOIN properties p ON p.id = pq.property_id WHERE pq.id = ? AND pq.msg_type = 'qa' AND pq.receiver_id = ? LIMIT 1");
     $qStmt->execute([$qid, $uid]);
     if (($q = $qStmt->fetch()) && $reply !== '') {
-        $pdo->prepare("UPDATE property_questions SET reply_text = ?, replied_at = NOW(), status = 'answered' WHERE id = ?")->execute([$reply, $qid]);
+        $pdo->prepare("UPDATE messages SET reply_text = ?, replied_at = NOW(), qa_status = 'answered' WHERE id = ?")->execute([$reply, $qid]);
         add_notification($pdo, (int)$q['tenant_id'], 'question', 'Owner Replied to Your Question', 'Reply on ' . $q['property_title'] . ': ' . mb_substr($reply, 0, 70), 'public/property_details.php?id=' . $q['property_id']);
         flash_set('success', 'Reply sent to tenant.');
     }
     redirect('owner/questions.php');
 }
 
-$qs = $pdo->prepare('SELECT pq.*, p.title AS property_title, u.full_name AS tenant_name FROM property_questions pq JOIN properties p ON p.id = pq.property_id JOIN users u ON u.id = pq.tenant_id WHERE pq.owner_id = ? ORDER BY pq.status ASC, pq.created_at DESC');
+$qs = $pdo->prepare("SELECT pq.id, pq.property_id, pq.sender_id AS tenant_id, pq.receiver_id AS owner_id, pq.message_text AS question_text, pq.reply_text, pq.replied_at, pq.qa_status AS status, pq.created_at, p.title AS property_title, u.full_name AS tenant_name FROM messages pq JOIN properties p ON p.id = pq.property_id JOIN users u ON u.id = pq.sender_id WHERE pq.msg_type = 'qa' AND pq.receiver_id = ? ORDER BY pq.qa_status ASC, pq.created_at DESC");
 $qs->execute([$uid]);
 $list = $qs->fetchAll();
 

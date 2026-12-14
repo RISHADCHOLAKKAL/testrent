@@ -28,9 +28,9 @@ $income = $incomeStmt->fetch();
 
 $maintStmt = $pdo->prepare("
     SELECT COALESCE(SUM(mt.actual_cost), 0) AS maint_cost
-    FROM maintenance_tickets mt
+    FROM service_tickets mt
     JOIN properties p ON p.id = mt.property_id
-    WHERE p.owner_id = ?
+    WHERE mt.ticket_source = 'tenant_maintenance' AND p.owner_id = ?
 ");
 $maintStmt->execute([$uid]);
 $maintCost = (float)$maintStmt->fetchColumn();

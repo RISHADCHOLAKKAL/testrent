@@ -105,19 +105,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ]);
             $propId = (int)$pdo->lastInsertId();
 
-            // Amenities
-            if (!empty($_POST['amenities']) && is_array($_POST['amenities'])) {
-                $amStmt = $pdo->prepare('INSERT INTO property_amenities (property_id, amenity_id) VALUES (?, ?)');
-                foreach ($_POST['amenities'] as $amId) {
-                    $amStmt->execute([$propId, (int)$amId]);
-                }
-            }
+            // Amenities (stored as JSON IDs on properties)
+            $amIds = (!empty($_POST['amenities']) && is_array($_POST['amenities']))
+                ? array_values(array_unique(array_map('intval', $_POST['amenities'])))
+                : [];
+            $pdo->prepare('UPDATE properties SET amenities_json = ? WHERE id = ?')
+                ->execute([json_encode($amIds), $propId]);
 
             // Images (supports Primary/Cover selection)
             if (!empty($_FILES['images']['name'][0])) {
                 $primaryChoice = $_POST['primary_choice'] ?? 'new_0';
                 $primaryIdx = str_starts_with($primaryChoice, 'new_') ? (int)substr($primaryChoice, 4) : 0;
-                $imgStmt = $pdo->prepare('INSERT INTO property_images (property_id, image_path, is_primary) VALUES (?, ?, ?)');
+                $imgStmt = $pdo->prepare("INSERT INTO media_documents (entity_type, entity_id, file_path, is_primary) VALUES ('property', ?, ?, ?)");
                 $savedCount = 0;
                 foreach ($_FILES['images']['name'] as $idx => $name) {
                     if ($name === '') continue;
@@ -136,10 +135,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
                 if ($savedCount > 0) {
-                    $chkPrim = $pdo->prepare('SELECT COUNT(*) FROM property_images WHERE property_id = ? AND is_primary = 1');
+                    $chkPrim = $pdo->prepare("SELECT COUNT(*) FROM media_documents WHERE entity_type = 'property' AND entity_id = ? AND is_primary = 1");
                     $chkPrim->execute([$propId]);
                     if ((int)$chkPrim->fetchColumn() === 0) {
-                        $pdo->prepare('UPDATE property_images SET is_primary = 1 WHERE property_id = ? ORDER BY id ASC LIMIT 1')->execute([$propId]);
+                        $pdo->prepare("UPDATE media_documents SET is_primary = 1 WHERE entity_type = 'property' AND entity_id = ? ORDER BY id ASC LIMIT 1")->execute([$propId]);
                     }
                 }
             }

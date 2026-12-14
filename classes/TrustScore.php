@@ -28,17 +28,23 @@ class TrustScore
 
         // Move-out inspection damage check
         $iStmt = $pdo->prepare("
-            SELECT COUNT(*) AS total_items,
-                   SUM(ii.condition_status IN ('Damaged', 'Missing')) AS damaged_cnt
-            FROM inspection_items ii
-            JOIN property_inspections pi ON pi.id = ii.inspection_id
+            SELECT pi.items_json
+            FROM property_inspections pi
             JOIN rental_agreements ra ON ra.id = pi.agreement_id
             WHERE ra.tenant_id = ? AND pi.inspection_type = 'move_out'
         ");
         $iStmt->execute([$tenantId]);
-        $insp = $iStmt->fetch();
-        $inspTotal = (int)($insp['total_items'] ?? 0);
-        $damaged = (int)($insp['damaged_cnt'] ?? 0);
+        $inspTotal = 0;
+        $damaged = 0;
+        foreach ($iStmt->fetchAll() as $ir) {
+            $items = json_decode($ir['items_json'] ?? '[]', true) ?: [];
+            foreach ($items as $it) {
+                $inspTotal++;
+                if (in_array($it['condition_status'] ?? '', ['Damaged', 'Missing'], true)) {
+                    $damaged++;
+                }
+            }
+        }
 
         $score = 65; // Base score
         if ((int)$u['is_verified_email']) $score += 8;

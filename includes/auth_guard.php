@@ -85,7 +85,7 @@ function require_role(string $role): array
 function get_unread_notifications_count(int $userId): int
 {
     $pdo = getDB();
-    $stmt = $pdo->prepare('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0');
+    $stmt = $pdo->prepare('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_notice = 0 AND is_read = 0');
     $stmt->execute([$userId]);
     return (int)$stmt->fetchColumn();
 }

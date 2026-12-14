@@ -58,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect('auth/notifications.php');
 }
 
-$notifs = $pdo->prepare('SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 50');
+$notifs = $pdo->prepare('SELECT * FROM notifications WHERE user_id = ? AND is_notice = 0 ORDER BY created_at DESC, id DESC LIMIT 50');
 $notifs->execute([$uid]);
 $list = $notifs->fetchAll();
 

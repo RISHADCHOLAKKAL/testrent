@@ -8,7 +8,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf();
     $act = $_POST['action'] ?? 'update_ticket';
     $tid = (int)($_POST['ticket_id'] ?? 0);
-    $chk = $pdo->prepare('SELECT mt.*, p.owner_id, p.title AS property_title FROM maintenance_tickets mt JOIN properties p ON p.id = mt.property_id WHERE mt.id = ? AND p.owner_id = ?');
+    $chk = $pdo->prepare("SELECT mt.*, mt.ticket_code AS ticket_number, mt.requester_id AS tenant_id, mt.image_path AS photo_path, mt.job_status AS status, p.owner_id, p.title AS property_title FROM service_tickets mt JOIN properties p ON p.id = mt.property_id WHERE mt.id = ? AND mt.ticket_source = 'tenant_maintenance' AND p.owner_id = ?");
     $chk->execute([$tid, $uid]);
     if ($tk = $chk->fetch()) {
         if ($act === 'forward_to_provider') {
@@ -19,10 +19,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $code = 'CMP-' . date('Y') . '-' . strtoupper(bin2hex(random_bytes(2)));
                 $desc = '[Tenant Ticket ' . $tk['ticket_number'] . '] ' . $tk['title'] . ' — ' . $tk['description'];
                 $pdo->beginTransaction();
-                $pdo->prepare("INSERT INTO owner_complaints (complaint_code, owner_id, property_id, category, description, image_path, contact_phone, assigned_provider_id, job_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Assigned')")
+                $pdo->prepare("INSERT INTO service_tickets (ticket_code, ticket_source, requester_id, property_id, category, description, image_path, contact_phone, assigned_provider_id, job_status) VALUES (?, 'owner_complaint', ?, ?, ?, ?, ?, ?, ?, 'Assigned')")
                     ->execute([$code, $uid, $tk['property_id'], $tk['category'], $desc, $tk['photo_path'], $user['mobile'] ?: 'Not provided', $spId]);
                 $newTicketStatus = ($tk['status'] === 'Open') ? 'In Progress' : $tk['status'];
-                $pdo->prepare('UPDATE maintenance_tickets SET status = ?, technician_name = ?, technician_phone = ? WHERE id = ?')
+                $pdo->prepare('UPDATE service_tickets SET job_status = ?, technician_name = ?, technician_phone = ? WHERE id = ?')
                     ->execute([$newTicketStatus, $sp['name'], $sp['phone'], $tid]);
                 if (!empty($sp['user_id'])) {
                     add_notification($pdo, (int)$sp['user_id'], 'service', 'New Service Assignment', $user['full_name'] . ' forwarded ticket ' . $tk['ticket_number'] . ' (' . $code . ') for ' . $tk['property_title'], 'service_provider/jobs.php');
@@ -35,14 +35,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         } elseif ($act === 'accept_provider_completion') {
             $cid = (int)($_POST['complaint_id'] ?? 0);
-            $cStmt = $pdo->prepare("SELECT * FROM owner_complaints WHERE id = ? AND owner_id = ? AND job_status = 'Completed' LIMIT 1");
+            $cStmt = $pdo->prepare("SELECT *, ticket_code AS complaint_code, requester_id AS owner_id FROM service_tickets WHERE id = ? AND ticket_source = 'owner_complaint' AND requester_id = ? AND job_status = 'Completed' LIMIT 1");
             $cStmt->execute([$cid, $uid]);
             if ($c = $cStmt->fetch()) {
                 $res = accept_completed_service($pdo, $c);
                 flash_set('success', 'Service completion accepted (Actual Cost: ' . format_inr($res['actual_cost']) . ') and updated to the customer!');
             }
         } else {
-            $pdo->prepare('UPDATE maintenance_tickets SET status=?, technician_name=?, technician_phone=?, resolution_notes=? WHERE id=?')
+            $pdo->prepare('UPDATE service_tickets SET job_status=?, technician_name=?, technician_phone=?, resolution_notes=? WHERE id=?')
                 ->execute([
                     $_POST['status'] ?? $tk['status'],
                     trim($_POST['technician_name'] ?? ''),

@@ -9,12 +9,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $decision = $_POST['decision'] ?? '';
     $reason = trim($_POST['rejection_reason'] ?? '');
 
-    $vStmt = $pdo->prepare('SELECT * FROM user_verifications WHERE id = ? LIMIT 1');
+    $vStmt = $pdo->prepare("SELECT * FROM moderation_requests WHERE id = ? AND request_type = 'kyc' LIMIT 1");
     $vStmt->execute([$vid]);
     if ($v = $vStmt->fetch()) {
         $newStatus = ($decision === 'verified') ? 'verified' : 'rejected';
         $pdo->beginTransaction();
-        $pdo->prepare('UPDATE user_verifications SET status = ?, rejection_reason = ?, reviewed_by = ?, reviewed_at = NOW() WHERE id = ?')
+        $pdo->prepare('UPDATE moderation_requests SET status = ?, admin_notes = ?, reviewed_by = ?, reviewed_at = NOW() WHERE id = ?')
             ->execute([$newStatus, $newStatus === 'rejected' ? $reason : null, $admin['id'], $vid]);
         $pdo->prepare('UPDATE users SET verification_status = ?, is_verified_owner = IF(?="verified" AND (role="owner" OR can_be_owner=1), 1, IF(?="rejected", 0, is_verified_owner)) WHERE id = ?')
             ->execute([$newStatus, $newStatus, $newStatus, $v['user_id']]);
@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect('admin/verifications.php');
 }
 
-$list = $pdo->query('SELECT uv.*, u.full_name, u.email, u.mobile FROM user_verifications uv JOIN users u ON u.id = uv.user_id ORDER BY uv.status = "pending" DESC, uv.created_at DESC')->fetchAll();
+$list = $pdo->query("SELECT uv.*, uv.category AS id_type, uv.reference_text AS id_number_masked, uv.primary_doc_path AS id_document_path, uv.secondary_doc_path AS ownership_doc_path, uv.admin_notes AS rejection_reason, u.full_name, u.email, u.mobile FROM moderation_requests uv JOIN users u ON u.id = uv.user_id WHERE uv.request_type = 'kyc' ORDER BY uv.status = 'pending' DESC, uv.created_at DESC")->fetchAll();
 
 $dashSection = 'admin';
 $activeMenu = 'verifications';

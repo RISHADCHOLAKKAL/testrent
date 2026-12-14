@@ -39,7 +39,7 @@ try {
                 exit;
             }
 
-            $pdo->prepare('INSERT INTO property_questions (property_id, tenant_id, owner_id, question_text) VALUES (?, ?, ?, ?)')
+            $pdo->prepare("INSERT INTO messages (msg_type, property_id, sender_id, receiver_id, message_text, qa_status) VALUES ('qa', ?, ?, ?, ?, 'open')")
                 ->execute([$pid, $uid, $prop['owner_id'], $qText]);
 
             add_notification($pdo, (int)$prop['owner_id'], 'question', 'New Property Question', $user['full_name'] . ' asked about ' . $prop['title'] . ': ' . mb_substr($qText, 0, 70), 'owner/questions.php');
@@ -50,7 +50,7 @@ try {
         if ($action === 'reply') {
             $qid = (int)($data['question_id'] ?? 0);
             $rText = trim($data['reply_text'] ?? '');
-            $qStmt = $pdo->prepare('SELECT pq.*, p.title AS property_title FROM property_questions pq JOIN properties p ON p.id = pq.property_id WHERE pq.id = ? AND pq.owner_id = ? LIMIT 1');
+            $qStmt = $pdo->prepare("SELECT pq.id, pq.property_id, pq.sender_id AS tenant_id, pq.receiver_id AS owner_id, p.title AS property_title FROM messages pq JOIN properties p ON p.id = pq.property_id WHERE pq.id = ? AND pq.msg_type = 'qa' AND pq.receiver_id = ? LIMIT 1");
             $qStmt->execute([$qid, $uid]);
             $qRow = $qStmt->fetch();
             if (!$qRow || $rText === '') {
@@ -58,7 +58,7 @@ try {
                 echo json_encode(['ok' => false, 'error' => 'Unable to save reply.']);
                 exit;
             }
-            $pdo->prepare("UPDATE property_questions SET reply_text = ?, replied_at = NOW(), status = 'answered' WHERE id = ?")->execute([$rText, $qid]);
+            $pdo->prepare("UPDATE messages SET reply_text = ?, replied_at = NOW(), qa_status = 'answered' WHERE id = ?")->execute([$rText, $qid]);
             add_notification($pdo, (int)$qRow['tenant_id'], 'question', 'Owner Replied to Your Question', 'Reply on ' . $qRow['property_title'] . ': ' . mb_substr($rText, 0, 70), 'public/property_details.php?id=' . $qRow['property_id']);
             echo json_encode(['ok' => true]);
             exit;

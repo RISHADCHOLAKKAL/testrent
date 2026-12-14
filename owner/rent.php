@@ -27,15 +27,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'verify_payment') {
         $recId = (int)($_POST['record_id'] ?? 0);
         $decision = $_POST['decision'] ?? 'verified';
-        $recStmt = $pdo->prepare('SELECT pr.*, rp.agreement_id, rp.tenant_id, rp.billing_month, rp.amount AS due_amount, p.title AS property_title, u.full_name AS tenant_name FROM payment_records pr JOIN rent_payments rp ON rp.id = pr.rent_payment_id JOIN rental_agreements ra ON ra.id = rp.agreement_id JOIN properties p ON p.id = rp.property_id JOIN users u ON u.id = rp.tenant_id WHERE pr.id = ? AND ra.owner_id = ?');
+        $recStmt = $pdo->prepare('SELECT rp.id AS rent_payment_id, rp.agreement_id, rp.tenant_id, rp.billing_month, rp.amount AS due_amount, rp.latest_transaction_ref AS transaction_ref, rp.receipt_number, p.title AS property_title, u.full_name AS tenant_name FROM rent_payments rp JOIN rental_agreements ra ON ra.id = rp.agreement_id JOIN properties p ON p.id = rp.property_id JOIN users u ON u.id = rp.tenant_id WHERE rp.id = ? AND ra.owner_id = ?');
         $recStmt->execute([$recId, $uid]);
         if ($rec = $recStmt->fetch()) {
             $payLabel = ($rec['billing_month'] === 'ADVANCE') ? 'Advance Deposit' : ('Rent (' . $rec['billing_month'] . ')');
             $pdo->beginTransaction();
             $recNo = ($decision === 'verified') ? ('HRA-' . date('Y') . '-' . str_pad((string)$rec['rent_payment_id'], 4, '0', STR_PAD_LEFT)) : null;
-            $pdo->prepare('UPDATE payment_records SET status = ?, receipt_number = COALESCE(receipt_number, ?), verified_by = ?, verified_at = NOW() WHERE id = ?')->execute([$decision, $recNo, $uid, $recId]);
             $newRentStatus = ($decision === 'verified') ? 'paid' : 'pending';
-            $pdo->prepare('UPDATE rent_payments SET status = ?, paid_at = IF(?="paid", NOW(), NULL) WHERE id = ?')->execute([$newRentStatus, $newRentStatus, $rec['rent_payment_id']]);
+            $pdo->prepare('UPDATE rent_payments SET status = ?, paid_at = IF(?="paid", NOW(), NULL), receipt_number = COALESCE(receipt_number, ?), verified_by = ?, verified_at = NOW() WHERE id = ?')
+                ->execute([$newRentStatus, $newRentStatus, $recNo, $uid, $rec['rent_payment_id']]);
             if ($decision === 'verified') {
                 add_notification($pdo, (int)$rec['tenant_id'], 'payment', 'Payment Verified & Received', 'Your payment of ' . format_inr($rec['due_amount']) . ' for ' . $payLabel . ' (' . $rec['property_title'] . ', Ref: ' . $rec['transaction_ref'] . ') was confirmed by the owner. Receipt: ' . $recNo, 'tenant/rent.php');
                 add_notification($pdo, $uid, 'payment', 'Payment Received', 'Confirmed receipt of ' . format_inr($rec['due_amount']) . ' from ' . $rec['tenant_name'] . ' for ' . $payLabel . ' (' . $rec['property_title'] . ', Ref: ' . $rec['transaction_ref'] . ').', 'owner/rent.php');
@@ -58,12 +58,12 @@ $agrList = $agreements->fetchAll();
 
 $payments = $pdo->prepare('
     SELECT rp.*, p.title AS property_title, u.full_name AS tenant_name,
-           pr.id AS record_id, pr.transaction_ref, pr.payment_method, pr.status AS rec_status, pr.receipt_path
+           rp.id AS record_id, rp.latest_transaction_ref AS transaction_ref, rp.latest_payment_method AS payment_method,
+           IF(rp.status="paid","verified",IF(rp.status="verification_pending","submitted",NULL)) AS rec_status, rp.receipt_path
     FROM rent_payments rp
     JOIN rental_agreements ra ON ra.id = rp.agreement_id
     JOIN properties p ON p.id = rp.property_id
     JOIN users u ON u.id = rp.tenant_id
-    LEFT JOIN payment_records pr ON pr.rent_payment_id = rp.id
     WHERE ra.owner_id = ?
     ORDER BY FIELD(rp.billing_month, "ADVANCE") DESC, rp.due_date DESC, rp.id DESC
 ');

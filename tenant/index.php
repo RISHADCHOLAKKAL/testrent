@@ -29,7 +29,7 @@ $appsCount = $pdo->prepare("SELECT COUNT(*) FROM rental_applications WHERE tenan
 $appsCount->execute([$uid]);
 $totalApps = (int)$appsCount->fetchColumn();
 
-$favCount = $pdo->prepare("SELECT COUNT(*) FROM favorites WHERE user_id = ?");
+$favCount = $pdo->prepare("SELECT COUNT(*) FROM user_bookmarks WHERE user_id = ? AND bookmark_type = 'favorite'");
 $favCount->execute([$uid]);
 $totalFavs = (int)$favCount->fetchColumn();
 

@@ -24,9 +24,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($up['ok']) $receiptPath = $up['path'];
         }
         $pdo->beginTransaction();
-        $pdo->prepare('INSERT INTO payment_records (rent_payment_id, submitted_by, amount, payment_method, transaction_ref, receipt_path, status) VALUES (?, ?, ?, ?, ?, ?, "submitted")')
-            ->execute([$rpId, $uid, $rp['amount'], $method, $ref, $receiptPath]);
-        $pdo->prepare("UPDATE rent_payments SET status = 'verification_pending' WHERE id = ?")->execute([$rpId]);
+        $pdo->prepare("UPDATE rent_payments SET status = 'verification_pending', submitted_by = ?, latest_payment_method = ?, latest_transaction_ref = ?, receipt_path = COALESCE(?, receipt_path) WHERE id = ?")
+            ->execute([$uid, $method, $ref, $receiptPath, $rpId]);
         add_notification($pdo, (int)$rp['owner_id'], 'payment', 'Payment Transfer Submitted', $user['full_name'] . ' transferred ' . format_inr($rp['amount']) . ' via ' . $method . ' for ' . $payLabel . ' (' . $rp['property_title'] . '). Ref: ' . $ref, 'owner/rent.php');
         add_notification($pdo, $uid, 'payment', 'Payment Transfer Submitted', 'Your ' . $method . ' transfer of ' . format_inr($rp['amount']) . ' for ' . $payLabel . ' (' . $rp['property_title'] . ') was submitted (Ref: ' . $ref . '). Awaiting owner verification.', 'tenant/rent.php');
         $pdo->commit();
@@ -36,9 +35,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $ref = 'UPI-' . date('Ymd') . '-' . random_int(1000, 9999);
         $recNo = 'HRA-' . date('Y') . '-' . str_pad((string)$rpId, 4, '0', STR_PAD_LEFT);
         $pdo->beginTransaction();
-        $pdo->prepare('INSERT INTO payment_records (rent_payment_id, submitted_by, amount, payment_method, transaction_ref, gateway_payment_id, receipt_number, notes, status, verified_by, verified_at) VALUES (?, ?, ?, "UPI", ?, ?, ?, "Instant Razorpay/UPI Checkout", "verified", ?, NOW())')
-            ->execute([$rpId, $uid, $rp['amount'], $ref, $gwId, $recNo, $rp['owner_id']]);
-        $pdo->prepare("UPDATE rent_payments SET status = 'paid', paid_at = NOW() WHERE id = ?")->execute([$rpId]);
+        $pdo->prepare("UPDATE rent_payments SET status = 'paid', paid_at = NOW(), submitted_by = ?, latest_payment_method = 'UPI', latest_transaction_ref = ?, gateway_payment_id = ?, receipt_number = ?, payment_notes = 'Instant Razorpay/UPI Checkout', verified_by = ?, verified_at = NOW() WHERE id = ?")
+            ->execute([$uid, $ref, $gwId, $recNo, $rp['owner_id'], $rpId]);
         add_notification($pdo, (int)$rp['owner_id'], 'payment', 'Payment Received', 'Received ' . format_inr($rp['amount']) . ' from ' . $user['full_name'] . ' for ' . $payLabel . ' (' . $rp['property_title'] . ') via UPI/Gateway (' . $gwId . ').', 'owner/rent.php');
         add_notification($pdo, $uid, 'payment', 'Payment Transferred', 'Transferred ' . format_inr($rp['amount']) . ' for ' . $payLabel . ' (' . $rp['property_title'] . ') via UPI/Gateway. Receipt ' . $recNo . ' generated.', 'tenant/rent.php');
         $pdo->commit();
@@ -51,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 redirect('public/rental_flow.php?portal=tenant#sec-rent');
 
-$stmt = $pdo->prepare('SELECT rp.*, p.title AS property_title, pr.transaction_ref, pr.gateway_payment_id, pr.receipt_number, pr.status AS rec_status FROM rent_payments rp JOIN properties p ON p.id = rp.property_id LEFT JOIN payment_records pr ON pr.rent_payment_id = rp.id WHERE rp.tenant_id = ? ORDER BY FIELD(rp.billing_month, "ADVANCE") DESC, rp.due_date DESC');
+$stmt = $pdo->prepare('SELECT rp.*, p.title AS property_title, rp.latest_transaction_ref AS transaction_ref, rp.gateway_payment_id, rp.receipt_number, IF(rp.status="paid","verified",IF(rp.status="verification_pending","submitted",NULL)) AS rec_status FROM rent_payments rp JOIN properties p ON p.id = rp.property_id WHERE rp.tenant_id = ? ORDER BY FIELD(rp.billing_month, "ADVANCE") DESC, rp.due_date DESC');
 $stmt->execute([$uid]);
 $ledger = $stmt->fetchAll();
 

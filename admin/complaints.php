@@ -8,13 +8,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'assig
     $cid = (int)($_POST['complaint_id'] ?? 0);
     $spId = (int)($_POST['provider_id'] ?? 0);
 
-    $cStmt = $pdo->prepare('SELECT * FROM owner_complaints WHERE id = ? LIMIT 1');
+    $cStmt = $pdo->prepare("SELECT *, ticket_code AS complaint_code, requester_id AS owner_id FROM service_tickets WHERE id = ? AND ticket_source = 'owner_complaint' LIMIT 1");
     $cStmt->execute([$cid]);
     $spStmt = $pdo->prepare('SELECT * FROM service_providers WHERE id = ? LIMIT 1');
     $spStmt->execute([$spId]);
 
     if (($comp = $cStmt->fetch()) && ($sp = $spStmt->fetch())) {
-        $pdo->prepare("UPDATE owner_complaints SET assigned_provider_id = ?, job_status = 'Assigned' WHERE id = ?")->execute([$spId, $cid]);
+        $pdo->prepare("UPDATE service_tickets SET assigned_provider_id = ?, job_status = 'Assigned' WHERE id = ?")->execute([$spId, $cid]);
         if ($sp['user_id']) {
             add_notification($pdo, (int)$sp['user_id'], 'service', 'New Service Assignment', 'Admin assigned complaint ' . $comp['complaint_code'] . ' (' . $comp['category'] . ') to you.', 'service_provider/jobs.php');
         }
@@ -25,17 +25,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'assig
     redirect('admin/complaints.php');
 }
 
-$complaints = $pdo->query('
-    SELECT oc.*, p.title AS property_title, p.district, p.locality, u.full_name AS owner_name,
+$complaints = $pdo->query("
+    SELECT oc.*, oc.ticket_code AS complaint_code, oc.requester_id AS owner_id,
+           p.title AS property_title, p.district, p.locality, u.full_name AS owner_name,
            sp.name AS provider_name,
-           (SELECT estimated_amount FROM service_quotations sq WHERE sq.complaint_id = oc.id ORDER BY sq.created_at DESC LIMIT 1) AS latest_quote,
-           (SELECT payment_status FROM service_payments spay WHERE spay.complaint_id = oc.id ORDER BY spay.created_at DESC LIMIT 1) AS pay_status
-    FROM owner_complaints oc
+           oc.estimated_amount AS latest_quote,
+           IF(oc.payment_status = 'unpaid', NULL, oc.payment_status) AS pay_status
+    FROM service_tickets oc
     JOIN properties p ON p.id = oc.property_id
-    JOIN users u ON u.id = oc.owner_id
+    JOIN users u ON u.id = oc.requester_id
     LEFT JOIN service_providers sp ON sp.id = oc.assigned_provider_id
+    WHERE oc.ticket_source = 'owner_complaint'
     ORDER BY oc.created_at DESC
-')->fetchAll();
+")->fetchAll();
 
 $activeProviders = $pdo->query("SELECT id, name, category, district, locality FROM service_providers WHERE approval_status='approved' AND is_active=1 ORDER BY category ASC, district ASC")->fetchAll();
 

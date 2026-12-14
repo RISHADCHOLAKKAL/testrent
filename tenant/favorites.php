@@ -6,10 +6,10 @@ $uid = (int)$user['id'];
 
 $stmt = $pdo->prepare("
     SELECT f.saved_rent, f.created_at AS saved_at, p.*,
-           (SELECT image_path FROM property_images WHERE property_id = p.id ORDER BY is_primary DESC, id ASC LIMIT 1) AS primary_image
-    FROM favorites f
+           (SELECT file_path FROM media_documents WHERE entity_type = 'property' AND entity_id = p.id ORDER BY is_primary DESC, id ASC LIMIT 1) AS primary_image
+    FROM user_bookmarks f
     JOIN properties p ON p.id = f.property_id
-    WHERE f.user_id = ?
+    WHERE f.user_id = ? AND f.bookmark_type = 'favorite'
     ORDER BY f.created_at DESC
 ");
 $stmt->execute([$uid]);

@@ -18,16 +18,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $propId = (int)($data['property_id'] ?? 0);
     $pdo = getDB();
 
-    $chk = $pdo->prepare('SELECT id FROM favorites WHERE user_id = ? AND property_id = ?');
+    $chk = $pdo->prepare("SELECT id FROM user_bookmarks WHERE user_id = ? AND bookmark_type = 'favorite' AND property_id = ?");
     $chk->execute([$user['id'], $propId]);
     if ($chk->fetch()) {
-        $pdo->prepare('DELETE FROM favorites WHERE user_id = ? AND property_id = ?')->execute([$user['id'], $propId]);
+        $pdo->prepare("DELETE FROM user_bookmarks WHERE user_id = ? AND bookmark_type = 'favorite' AND property_id = ?")->execute([$user['id'], $propId]);
         echo json_encode(['ok' => true, 'favorited' => false]);
     } else {
         $pStmt = $pdo->prepare('SELECT monthly_rent FROM properties WHERE id = ?');
         $pStmt->execute([$propId]);
         $rent = (float)$pStmt->fetchColumn();
-        $pdo->prepare('INSERT INTO favorites (user_id, property_id, saved_rent) VALUES (?, ?, ?)')->execute([$user['id'], $propId, $rent]);
+        $pdo->prepare("INSERT INTO user_bookmarks (user_id, bookmark_type, property_id, saved_rent) VALUES (?, 'favorite', ?, ?)")->execute([$user['id'], $propId, $rent]);
         echo json_encode(['ok' => true, 'favorited' => true]);
     }
     exit;

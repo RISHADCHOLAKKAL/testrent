@@ -18,8 +18,8 @@ if ($submitted) {
 
     $props = $pdo->query("
         SELECT p.*, u.is_verified_owner,
-               (SELECT image_path FROM property_images WHERE property_id = p.id ORDER BY is_primary DESC, id ASC LIMIT 1) AS primary_image,
-               (SELECT GROUP_CONCAT(pa.amenity_id) FROM property_amenities pa WHERE pa.property_id = p.id) AS amenity_ids
+               (SELECT file_path FROM media_documents WHERE entity_type = 'property' AND entity_id = p.id ORDER BY is_primary DESC, id ASC LIMIT 1) AS primary_image,
+               p.amenities_json
         FROM properties p
         JOIN users u ON u.id = p.owner_id
         WHERE p.is_expired_hidden = 0 AND p.approval_status = 'approved'
@@ -53,7 +53,7 @@ if ($submitted) {
             $score += 5;
         }
 
-        $pAmIds = $p['amenity_ids'] ? array_map('intval', explode(',', $p['amenity_ids'])) : [];
+        $pAmIds = array_map('intval', json_decode($p['amenities_json'] ?? '[]', true) ?: []);
         if ($reqAmenities) {
             $matchedAm = count(array_intersect($reqAmenities, $pAmIds));
             $amPct = ($matchedAm / count($reqAmenities)) * 15;

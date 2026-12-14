@@ -42,6 +42,6 @@
     </div>
   </div>
 </footer>
-<script src="<?= BASE_URL ?>/assets/js/app.js"></script>
+<script src="<?= BASE_URL ?>/assets/js/app.js?v=<?= @filemtime(ROOT_PATH . '/assets/js/app.js') ?: '3.0' ?>"></script>
 </body>
 </html>

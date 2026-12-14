@@ -7,13 +7,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf();
     $rid = (int)($_POST['report_id'] ?? 0);
     $status = $_POST['status'] ?? 'reviewed';
-    $pdo->prepare('UPDATE property_reports SET status = ?, reviewed_by = ? WHERE id = ?')->execute([$status, $admin['id'], $rid]);
+    $pdo->prepare("UPDATE moderation_requests SET status = ?, reviewed_by = ? WHERE id = ? AND request_type = 'property_report'")->execute([$status, $admin['id'], $rid]);
     log_audit($pdo, (int)$admin['id'], 'report_' . $status, 'property_report', $rid, 'Report status updated');
     flash_set('success', 'Report updated.');
     redirect('admin/reports.php');
 }
 
-$reports = $pdo->query('SELECT pr.*, p.title AS property_title, u.full_name AS reporter FROM property_reports pr JOIN properties p ON p.id = pr.property_id JOIN users u ON u.id = pr.reported_by ORDER BY pr.created_at DESC')->fetchAll();
+$reports = $pdo->query("SELECT pr.*, pr.category AS reason, p.title AS property_title, u.full_name AS reporter FROM moderation_requests pr JOIN properties p ON p.id = pr.property_id JOIN users u ON u.id = pr.user_id WHERE pr.request_type = 'property_report' ORDER BY pr.created_at DESC")->fetchAll();
 $dashSection = 'admin';
 $activeMenu = 'reports';
 $pageTitle = 'Reports & Duplicates – Admin';

@@ -17,7 +17,7 @@ if (!in_array($qListing, ['', 'rent', 'sale'], true)) {
 
 $featured = $pdo->query("
     SELECT p.*,
-           (SELECT image_path FROM property_images WHERE property_id = p.id ORDER BY is_primary DESC, id ASC LIMIT 1) AS primary_image,
+           (SELECT file_path FROM media_documents WHERE entity_type = 'property' AND entity_id = p.id ORDER BY is_primary DESC, id ASC LIMIT 1) AS primary_image,
            u.is_verified_owner
     FROM properties p
     JOIN users u ON u.id = p.owner_id

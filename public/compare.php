@@ -11,8 +11,8 @@ if ($ids) {
     $ph = implode(',', array_fill(0, count($ids), '?'));
     $stmt = $pdo->prepare("
         SELECT p.*, u.is_verified_owner,
-               (SELECT image_path FROM property_images WHERE property_id = p.id ORDER BY is_primary DESC, id ASC LIMIT 1) AS primary_image,
-               (SELECT GROUP_CONCAT(a.name SEPARATOR ', ') FROM lookup_categories a JOIN property_amenities pa ON pa.amenity_id = a.id WHERE pa.property_id = p.id AND a.group_type = 'amenity') AS amenities_list
+               (SELECT file_path FROM media_documents WHERE entity_type = 'property' AND entity_id = p.id ORDER BY is_primary DESC, id ASC LIMIT 1) AS primary_image,
+               (SELECT GROUP_CONCAT(a.name SEPARATOR ', ') FROM lookup_categories a WHERE a.group_type = 'amenity' AND JSON_CONTAINS(COALESCE(p.amenities_json, '[]'), CAST(a.id AS JSON))) AS amenities_list
         FROM properties p
         JOIN users u ON u.id = p.owner_id
         WHERE p.id IN ($ph)

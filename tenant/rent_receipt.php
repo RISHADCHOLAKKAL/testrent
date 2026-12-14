@@ -9,13 +9,12 @@ $stmt = $pdo->prepare('
            p.title AS property_title, p.full_address, p.district, p.locality,
            o.full_name AS owner_name, o.pan_number AS owner_pan, o.email AS owner_email,
            t.full_name AS tenant_name, t.email AS tenant_email,
-           pr.payment_method, pr.transaction_ref, pr.gateway_payment_id, pr.receipt_number, pr.verified_at
+           rp.latest_payment_method AS payment_method, rp.latest_transaction_ref AS transaction_ref, rp.gateway_payment_id, rp.receipt_number, rp.verified_at
     FROM rent_payments rp
     JOIN rental_agreements ra ON ra.id = rp.agreement_id
     JOIN properties p ON p.id = rp.property_id
     JOIN users o ON o.id = ra.owner_id
     JOIN users t ON t.id = rp.tenant_id
-    LEFT JOIN payment_records pr ON pr.rent_payment_id = rp.id AND pr.status = "verified"
     WHERE rp.id = ? AND (rp.tenant_id = ? OR ra.owner_id = ? OR ? = "admin")
     LIMIT 1
 ');

@@ -14,8 +14,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($u) {
         $rawToken = bin2hex(random_bytes(24));
         $tokenHash = hash('sha256', $rawToken);
-        $pdo->prepare('INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))')
-            ->execute([$u['id'], $tokenHash]);
+        $pdo->prepare('UPDATE users SET reset_token_hash = ?, reset_expires_at = DATE_ADD(NOW(), INTERVAL 1 HOUR), reset_used_at = NULL WHERE id = ?')
+            ->execute([$tokenHash, $u['id']]);
         // Local XAMPP environment: display generated reset link directly (no external paid SMTP)
         $resetLink = BASE_URL . '/auth/reset_password.php?token=' . $rawToken;
         $msg = 'Password reset link generated (valid for 1 hour).';

@@ -10,7 +10,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_search_name'])) 
     $name = trim($_POST['save_search_name']);
     $filtersJson = $_POST['filters_json'] ?? '{}';
     if ($name !== '') {
-        $pdo->prepare('INSERT INTO saved_searches (user_id, search_name, filters_json) VALUES (?, ?, ?)')
+        $pdo->prepare("INSERT INTO user_bookmarks (user_id, bookmark_type, title, filters_json) VALUES (?, 'saved_search', ?, ?)")
             ->execute([$user['id'], $name, $filtersJson]);
         flash_set('success', 'Search filter saved.');
     }
@@ -20,16 +20,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_search_name'])) 
 $savedSearches = [];
 $recentlyViewed = [];
 if ($user) {
-    $ss = $pdo->prepare('SELECT * FROM saved_searches WHERE user_id = ? ORDER BY created_at DESC LIMIT 5');
+    $ss = $pdo->prepare("SELECT id, user_id, title AS search_name, filters_json, created_at FROM user_bookmarks WHERE user_id = ? AND bookmark_type = 'saved_search' ORDER BY created_at DESC LIMIT 5");
     $ss->execute([$user['id']]);
     $savedSearches = $ss->fetchAll();
 
     $rv = $pdo->prepare("
         SELECT DISTINCT p.id, p.title, p.district, p.monthly_rent
-        FROM property_views pv
+        FROM analytics_logs pv
         JOIN properties p ON p.id = pv.property_id
-        WHERE pv.user_id = ?
-        ORDER BY pv.viewed_at DESC LIMIT 4
+        WHERE pv.event_type = 'property_view' AND pv.user_id = ?
+        ORDER BY pv.created_at DESC LIMIT 4
     ");
     $rv->execute([$user['id']]);
     $recentlyViewed = $rv->fetchAll();

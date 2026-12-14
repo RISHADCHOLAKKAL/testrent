@@ -9,7 +9,7 @@ $spId = (int)$sp->fetchColumn();
 
 $payments = [];
 if ($spId) {
-    $st = $pdo->prepare('SELECT sp.*, oc.complaint_code, p.title AS property_title, u.full_name AS owner_name FROM service_payments sp JOIN owner_complaints oc ON oc.id = sp.complaint_id JOIN properties p ON p.id = oc.property_id JOIN users u ON u.id = sp.owner_id WHERE sp.provider_id = ? ORDER BY sp.created_at DESC');
+    $st = $pdo->prepare("SELECT st.*, st.estimated_amount AS amount, st.ticket_code AS complaint_code, p.title AS property_title, u.full_name AS owner_name FROM service_tickets st JOIN properties p ON p.id = st.property_id JOIN users u ON u.id = st.requester_id WHERE st.ticket_source = 'owner_complaint' AND st.assigned_provider_id = ? AND st.payment_status != 'unpaid' ORDER BY st.created_at DESC");
     $st->execute([$spId]);
     $payments = $st->fetchAll();
 }

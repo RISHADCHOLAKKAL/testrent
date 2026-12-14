@@ -28,7 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($act === 'report_property') {
         $reason = $_POST['reason'] ?? 'Other';
         $details = trim($_POST['details'] ?? '');
-        $pdo->prepare('INSERT INTO property_reports (property_id, reported_by, reason, details) VALUES (?, ?, ?, ?)')
+        $pdo->prepare("INSERT INTO moderation_requests (request_type, property_id, user_id, category, details, status) VALUES ('property_report', ?, ?, ?, ?, 'open')")
             ->execute([$id, $user['id'], $reason, $details]);
         flash_set('warning', 'Thank you. Your report has been submitted to administrators for review.');
         redirect('public/property_details.php?id=' . $id);
@@ -37,15 +37,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // Log view
 $pdo->prepare('UPDATE properties SET views_count = views_count + 1 WHERE id = ?')->execute([$id]);
-$pdo->prepare('INSERT INTO property_views (property_id, user_id, ip_address) VALUES (?, ?, ?)')->execute([$id, $user['id'] ?? null, get_client_ip()]);
+$pdo->prepare("INSERT INTO analytics_logs (event_type, property_id, user_id, ip_address) VALUES ('property_view', ?, ?, ?)")->execute([$id, $user['id'] ?? null, get_client_ip()]);
 
-$images = $pdo->prepare('SELECT * FROM property_images WHERE property_id = ? ORDER BY is_primary DESC, id ASC');
+$images = $pdo->prepare("SELECT id, entity_id AS property_id, file_path AS image_path, title AS caption, is_primary, created_at FROM media_documents WHERE entity_type = 'property' AND entity_id = ? ORDER BY is_primary DESC, id ASC");
 $images->execute([$id]);
 $imgList = $images->fetchAll();
 
-$amenities = $pdo->prepare("SELECT a.* FROM lookup_categories a JOIN property_amenities pa ON pa.amenity_id = a.id WHERE pa.property_id = ? AND a.group_type = 'amenity'");
-$amenities->execute([$id]);
-$amenityList = $amenities->fetchAll();
+$amIds = json_decode($prop['amenities_json'] ?? '[]', true);
+$amenityList = [];
+if (is_array($amIds) && $amIds) {
+    $amPh = implode(',', array_fill(0, count($amIds), '?'));
+    $amStmt = $pdo->prepare("SELECT * FROM lookup_categories WHERE group_type = 'amenity' AND id IN ($amPh)");
+    $amStmt->execute(array_map('intval', $amIds));
+    $amenityList = $amStmt->fetchAll();
+}
 
 $locStmt = $pdo->prepare('SELECT * FROM locality_information WHERE district = ? AND locality = ? LIMIT 1');
 $locStmt->execute([$prop['district'], $prop['locality']]);
@@ -55,7 +60,7 @@ $rentHistStmt = $pdo->prepare("SELECT old_value AS old_rent, new_value AS new_re
 $rentHistStmt->execute([$id]);
 $rentHistory = $rentHistStmt->fetchAll();
 
-$qaStmt = $pdo->prepare('SELECT pq.*, u.full_name AS tenant_name FROM property_questions pq JOIN users u ON u.id = pq.tenant_id WHERE pq.property_id = ? ORDER BY pq.created_at DESC');
+$qaStmt = $pdo->prepare("SELECT pq.id, pq.property_id, pq.sender_id AS tenant_id, pq.receiver_id AS owner_id, pq.message_text AS question_text, pq.reply_text, pq.replied_at, pq.qa_status AS status, pq.created_at, u.full_name AS tenant_name FROM messages pq JOIN users u ON u.id = pq.sender_id WHERE pq.msg_type = 'qa' AND pq.property_id = ? ORDER BY pq.created_at DESC");
 $qaStmt->execute([$id]);
 $qaList = $qaStmt->fetchAll();
 
@@ -83,7 +88,7 @@ $hazardPred = MLClient::predictHazardRisk($pdo, [
 ]);
 
 $simStmt = $pdo->prepare("
-    SELECT p.*, (SELECT image_path FROM property_images WHERE property_id = p.id ORDER BY is_primary DESC, id ASC LIMIT 1) AS primary_image, u.is_verified_owner
+    SELECT p.*, (SELECT file_path FROM media_documents WHERE entity_type = 'property' AND entity_id = p.id ORDER BY is_primary DESC, id ASC LIMIT 1) AS primary_image, u.is_verified_owner
     FROM properties p JOIN users u ON u.id = p.owner_id
     WHERE p.id != ? AND p.district = ? AND p.is_expired_hidden = 0 AND p.approval_status = 'approved'
     ORDER BY ABS(p.monthly_rent - ?) ASC LIMIT 3

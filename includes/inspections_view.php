@@ -20,20 +20,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
     $agrStmt->execute([$agrId, $uid, $uid]);
     if ($agr = $agrStmt->fetch()) {
         $pdo->beginTransaction();
-        $pdo->prepare('INSERT INTO property_inspections (agreement_id, property_id, inspection_type, conducted_by, inspector_role, inspection_date, summary_notes, deduction_amount, deduction_notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$agrId, $agr['property_id'], $type, $uid, $dashSection, $date, $notes, $deductAmt, $deductNotes]);
+        $itemsData = [];
+        foreach ($checklistItems as $idx => $itemName) {
+            $itemsData[] = [
+                'item_name' => $itemName,
+                'condition_status' => $_POST['cond'][$idx] ?? 'Good',
+                'remarks' => trim($_POST['rem'][$idx] ?? ''),
+                'estimated_repair_cost' => (float)($_POST['cost'][$idx] ?? 0),
+            ];
+        }
+        $pdo->prepare('INSERT INTO property_inspections (agreement_id, property_id, inspection_type, conducted_by, inspector_role, inspection_date, summary_notes, deduction_amount, deduction_notes, items_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$agrId, $agr['property_id'], $type, $uid, $dashSection, $date, $notes, $deductAmt, $deductNotes, json_encode($itemsData, JSON_UNESCAPED_UNICODE)]);
         $inspId = (int)$pdo->lastInsertId();
 
-        $itemStmt = $pdo->prepare('INSERT INTO inspection_items (inspection_id, item_name, condition_status, remarks, estimated_repair_cost) VALUES (?, ?, ?, ?, ?)');
-        foreach ($checklistItems as $idx => $itemName) {
-            $cond = $_POST['cond'][$idx] ?? 'Good';
-            $rem = trim($_POST['rem'][$idx] ?? '');
-            $cost = (float)($_POST['cost'][$idx] ?? 0);
-            $itemStmt->execute([$inspId, $itemName, $cond, $rem, $cost]);
-        }
-
         if (!empty($_FILES['photos']['name'][0])) {
-            $imgStmt = $pdo->prepare('INSERT INTO inspection_images (inspection_id, image_path) VALUES (?, ?)');
+            $imgStmt = $pdo->prepare("INSERT INTO media_documents (entity_type, entity_id, file_path) VALUES ('inspection', ?, ?)");
             foreach ($_FILES['photos']['name'] as $i => $nm) {
                 if ($nm === '') continue;
                 $file = ['name'=>$_FILES['photos']['name'][$i], 'type'=>$_FILES['photos']['type'][$i], 'tmp_name'=>$_FILES['photos']['tmp_name'][$i], 'error'=>$_FILES['photos']['error'][$i], 'size'=>$_FILES['photos']['size'][$i]];
@@ -124,10 +125,9 @@ require_once ROOT_PATH . '/includes/header.php';
     <?php
     $settleStmt = $pdo->prepare("
         SELECT ra.id, ra.agreement_code, ra.security_deposit, p.title AS property_title,
-               COALESCE((SELECT SUM(ii.estimated_repair_cost)
-                         FROM property_inspections pi2
-                         JOIN inspection_items ii ON ii.inspection_id = pi2.id
-                         WHERE pi2.agreement_id = ra.id AND pi2.inspection_type = 'move_out'), 0) AS repair_deductions,
+               (SELECT GROUP_CONCAT(pi2.items_json SEPARATOR '|||')
+                FROM property_inspections pi2
+                WHERE pi2.agreement_id = ra.id AND pi2.inspection_type = 'move_out') AS move_out_items_blob,
                COALESCE((SELECT SUM(rp.amount + rp.late_fee)
                          FROM rent_payments rp
                          WHERE rp.agreement_id = ra.id AND rp.status IN ('pending', 'overdue')), 0) AS unpaid_rent
@@ -142,7 +142,13 @@ require_once ROOT_PATH . '/includes/header.php';
     <div class="grid grid-2" style="margin-bottom:24px;">
       <?php foreach ($settlements as $stRow):
         $dep = (float)$stRow['security_deposit'];
-        $rep = (float)$stRow['repair_deductions'];
+        $rep = 0.0;
+        foreach (explode('|||', (string)($stRow['move_out_items_blob'] ?? '')) as $jStr) {
+            if (!$jStr) continue;
+            foreach (json_decode($jStr, true) ?: [] as $it) {
+                $rep += (float)($it['estimated_repair_cost'] ?? 0);
+            }
+        }
         $unp = (float)$stRow['unpaid_rent'];
         $refundable = max(0, $dep - $rep - $unp);
       ?>
@@ -161,10 +167,8 @@ require_once ROOT_PATH . '/includes/header.php';
 
     <h3>Recorded Inspections &amp; Damage Reports</h3>
     <?php foreach ($inspList as $in):
-      $items = $pdo->prepare('SELECT * FROM inspection_items WHERE inspection_id = ?');
-      $items->execute([$in['id']]);
-      $itemRows = $items->fetchAll();
-      $imgs = $pdo->prepare('SELECT * FROM inspection_images WHERE inspection_id = ?');
+      $itemRows = json_decode($in['items_json'] ?? '[]', true) ?: [];
+      $imgs = $pdo->prepare("SELECT id, file_path AS image_path, title AS caption FROM media_documents WHERE entity_type = 'inspection' AND entity_id = ?");
       $imgs->execute([$in['id']]);
       $imgRows = $imgs->fetchAll();
     ?>
