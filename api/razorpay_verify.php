@@ -36,8 +36,8 @@ if ($action === 'create_order') {
         exit;
     }
 
-    $keyId = $pdo->query("SELECT setting_value FROM system_settings WHERE setting_key='razorpay_key_id'")->fetchColumn() ?: 'rzp_test_SmartHomeDemoKey';
-    $keySecret = $pdo->query("SELECT setting_value FROM system_settings WHERE setting_key='razorpay_key_secret'")->fetchColumn() ?: 'rzp_test_SmartHomeDemoSecret';
+    $keyId = $pdo->query("SELECT config_value FROM app_configs WHERE config_type='setting' AND config_key='razorpay_key_id'")->fetchColumn() ?: 'rzp_test_SmartHomeDemoKey';
+    $keySecret = $pdo->query("SELECT config_value FROM app_configs WHERE config_type='setting' AND config_key='razorpay_key_secret'")->fetchColumn() ?: 'rzp_test_SmartHomeDemoSecret';
     $orderId = 'order_' . bin2hex(random_bytes(8));
 
     $pdo->prepare("UPDATE service_tickets SET razorpay_order_id = ?, payment_status = 'pending' WHERE id = ?")
@@ -70,7 +70,7 @@ if ($action === 'verify_payment') {
         exit;
     }
 
-    $keySecret = $pdo->query("SELECT setting_value FROM system_settings WHERE setting_key='razorpay_key_secret'")->fetchColumn() ?: 'rzp_test_SmartHomeDemoSecret';
+    $keySecret = $pdo->query("SELECT config_value FROM app_configs WHERE config_type='setting' AND config_key='razorpay_key_secret'")->fetchColumn() ?: 'rzp_test_SmartHomeDemoSecret';
     $expectedSig = hash_hmac('sha256', $orderId . '|' . $paymentId, $keySecret);
     $expectedTestSig = hash_hmac('sha256', $orderId . '|test', $keySecret);
 

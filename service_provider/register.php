@@ -3,7 +3,7 @@ require_once __DIR__ . '/../config/config.php';
 if (is_logged_in()) redirect('index.php');
 
 $pdo = getDB();
-$cats = $pdo->query("SELECT name FROM lookup_categories WHERE group_type = 'service_category' AND is_active = 1 ORDER BY name ASC")->fetchAll(PDO::FETCH_COLUMN);
+$cats = $pdo->query("SELECT config_key FROM app_configs WHERE config_type = 'service_category' AND is_active = 1 ORDER BY config_key ASC")->fetchAll(PDO::FETCH_COLUMN);
 $errors = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

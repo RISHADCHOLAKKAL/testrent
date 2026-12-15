@@ -4,7 +4,7 @@ require_once ROOT_PATH . '/classes/MLClient.php';
 $pdo = getDB();
 $user = current_user();
 
-$amenitiesList = $pdo->query("SELECT * FROM lookup_categories WHERE group_type = 'amenity' AND is_active = 1 ORDER BY name ASC")->fetchAll();
+$amenitiesList = $pdo->query("SELECT id, config_key AS name, icon, category_group FROM app_configs WHERE config_type = 'amenity' AND is_active = 1 ORDER BY config_key ASC")->fetchAll();
 $results = [];
 $submitted = ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['recommend']));
 

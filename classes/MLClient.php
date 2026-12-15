@@ -191,7 +191,7 @@ class MLClient
         }
 
         try {
-            $log = $pdo->prepare("INSERT INTO analytics_logs (event_type, property_id, user_id, payload_json, predicted_value, min_range, max_range, confidence, model_source) VALUES ('rent_prediction', ?, ?, ?, ?, ?, ?, ?, ?)");
+            $log = $pdo->prepare("INSERT INTO activity_logs (log_domain, event_type, property_id, actor_id, payload_json, predicted_value, min_range, max_range, confidence, model_source) VALUES ('analytics', 'rent_prediction', ?, ?, ?, ?, ?, ?, ?, ?)");
             $log->execute([
                 $propertyId,
                 $userId,
@@ -217,7 +217,7 @@ class MLClient
         $prefBhk = null;
 
         if ($userId) {
-            $s = $pdo->prepare("SELECT district, payload_json FROM analytics_logs WHERE event_type = 'search' AND user_id = ? ORDER BY created_at DESC LIMIT 1");
+            $s = $pdo->prepare("SELECT district, payload_json FROM activity_logs WHERE log_domain = 'analytics' AND event_type = 'search' AND actor_id = ? ORDER BY created_at DESC LIMIT 1");
             $s->execute([$userId]);
             if ($row = $s->fetch()) {
                 $prefDistrict = $row['district'];

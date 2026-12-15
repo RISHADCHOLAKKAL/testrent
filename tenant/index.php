@@ -21,11 +21,11 @@ $pendingRent = $pdo->prepare("SELECT COALESCE(SUM(amount + late_fee), 0) FROM re
 $pendingRent->execute([$uid]);
 $dueAmount = (float)$pendingRent->fetchColumn();
 
-$visitsCount = $pdo->prepare("SELECT COUNT(*) FROM property_visits WHERE tenant_id = ? AND status IN ('pending', 'approved')");
+$visitsCount = $pdo->prepare("SELECT COUNT(*) FROM rental_requests WHERE request_type = 'visit' AND tenant_id = ? AND status IN ('pending', 'approved')");
 $visitsCount->execute([$uid]);
 $upcomingVisits = (int)$visitsCount->fetchColumn();
 
-$appsCount = $pdo->prepare("SELECT COUNT(*) FROM rental_applications WHERE tenant_id = ?");
+$appsCount = $pdo->prepare("SELECT COUNT(*) FROM rental_requests WHERE request_type = 'application' AND tenant_id = ?");
 $appsCount->execute([$uid]);
 $totalApps = (int)$appsCount->fetchColumn();
 
@@ -36,9 +36,9 @@ $totalFavs = (int)$favCount->fetchColumn();
 $eligVisitsStmt = $pdo->prepare("
     SELECT pv.id AS visit_id, pv.property_id, pv.visit_date, pv.status AS visit_status,
            p.title AS property_title, p.district, p.locality, p.monthly_rent
-    FROM property_visits pv
+    FROM rental_requests pv
     JOIN properties p ON p.id = pv.property_id
-    WHERE pv.tenant_id = ?
+    WHERE pv.request_type = 'visit' AND pv.tenant_id = ?
       AND pv.status IN ('approved', 'completed')
       AND p.lifecycle_status IN ('AVAILABLE', 'VISIT_SCHEDULED', 'AVAILABLE_SOON')
       AND NOT EXISTS (
@@ -47,14 +47,16 @@ $eligVisitsStmt = $pdo->prepare("
             AND ag.status IN ('active', 'notice_period')
       )
       AND NOT EXISTS (
-          SELECT 1 FROM rental_applications ra
-          WHERE ra.property_id = pv.property_id
+          SELECT 1 FROM rental_requests ra
+          WHERE ra.request_type = 'application'
+            AND ra.property_id = pv.property_id
             AND ra.tenant_id = pv.tenant_id
             AND ra.status IN ('pending', 'approved')
       )
       AND pv.id = (
-          SELECT MAX(pv2.id) FROM property_visits pv2
-          WHERE pv2.property_id = pv.property_id
+          SELECT MAX(pv2.id) FROM rental_requests pv2
+          WHERE pv2.request_type = 'visit'
+            AND pv2.property_id = pv.property_id
             AND pv2.tenant_id = pv.tenant_id
             AND pv2.status IN ('approved', 'completed')
       )

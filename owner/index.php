@@ -46,11 +46,11 @@ $expStmt->execute([$uid]);
 $expiringProps = $expStmt->fetchAll();
 
 $recentApps = $pdo->prepare("
-    SELECT ra.*, p.title AS property_title, u.full_name AS tenant_name
-    FROM rental_applications ra
+    SELECT ra.*, ra.owner_notes AS owner_remarks, p.title AS property_title, u.full_name AS tenant_name
+    FROM rental_requests ra
     JOIN properties p ON p.id = ra.property_id
     JOIN users u ON u.id = ra.tenant_id
-    WHERE p.owner_id = ?
+    WHERE ra.request_type = 'application' AND p.owner_id = ?
     ORDER BY ra.created_at DESC LIMIT 5
 ");
 $recentApps->execute([$uid]);

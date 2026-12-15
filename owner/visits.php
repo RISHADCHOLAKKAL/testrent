@@ -9,13 +9,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $vid = (int)($_POST['visit_id'] ?? 0);
     $status = $_POST['status'] ?? '';
 
-    $chk = $pdo->prepare('SELECT pv.*, p.owner_id, p.title, p.lifecycle_status FROM property_visits pv JOIN properties p ON p.id = pv.property_id WHERE pv.id = ? AND p.owner_id = ?');
+    $chk = $pdo->prepare("SELECT pv.*, p.owner_id, p.title, p.lifecycle_status FROM rental_requests pv JOIN properties p ON p.id = pv.property_id WHERE pv.id = ? AND pv.request_type = 'visit' AND p.owner_id = ?");
     $chk->execute([$vid, $uid]);
     $visit = $chk->fetch();
 
     if ($visit && in_array($visit['status'], ['pending', 'approved', 'rescheduled'], true) && in_array($status, ['approved', 'rejected', 'completed', 'rescheduled'], true)) {
         if ($status === 'approved') {
-            $ov = $pdo->prepare("SELECT id FROM property_visits WHERE property_id = ? AND visit_date = ? AND time_slot = ? AND status = 'approved' AND id != ?");
+            $ov = $pdo->prepare("SELECT id FROM rental_requests WHERE request_type = 'visit' AND property_id = ? AND visit_date = ? AND time_slot = ? AND status = 'approved' AND id != ?");
             $ov->execute([$visit['property_id'], $visit['visit_date'], $visit['time_slot'], $vid]);
             if ($ov->fetch()) {
                 flash_set('danger', 'Another visit is already approved for that exact date and slot.');
@@ -26,9 +26,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare("INSERT INTO property_history_logs (property_id, event_type, actor_id, old_value, new_value, reason, effective_at) VALUES (?, 'status_change', ?, 'AVAILABLE', 'VISIT_SCHEDULED', 'Visit approved', NOW())")->execute([$visit['property_id'], $uid]);
             }
         }
-        $pdo->prepare('UPDATE property_visits SET status = ?, owner_notes = ? WHERE id = ?')->execute([$status, trim($_POST['owner_notes'] ?? ''), $vid]);
+        $pdo->prepare("UPDATE rental_requests SET status = ?, owner_notes = ? WHERE id = ? AND request_type = 'visit'")->execute([$status, trim($_POST['owner_notes'] ?? ''), $vid]);
         if (in_array($status, ['completed', 'rejected'], true) && $visit['lifecycle_status'] === 'VISIT_SCHEDULED') {
-            $rem = $pdo->prepare("SELECT COUNT(*) FROM property_visits WHERE property_id = ? AND status = 'approved'");
+            $rem = $pdo->prepare("SELECT COUNT(*) FROM rental_requests WHERE request_type = 'visit' AND property_id = ? AND status = 'approved'");
             $rem->execute([$visit['property_id']]);
             if ((int)$rem->fetchColumn() === 0) {
                 $pdo->prepare("UPDATE properties SET lifecycle_status = 'AVAILABLE' WHERE id = ?")->execute([$visit['property_id']]);
@@ -41,7 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect('owner/visits.php');
 }
 
-$stmt = $pdo->prepare('SELECT pv.*, p.title AS property_title, u.full_name AS tenant_name, u.mobile AS tenant_mobile FROM property_visits pv JOIN properties p ON p.id = pv.property_id JOIN users u ON u.id = pv.tenant_id WHERE p.owner_id = ? ORDER BY pv.visit_date DESC');
+$stmt = $pdo->prepare("SELECT pv.*, p.title AS property_title, u.full_name AS tenant_name, u.mobile AS tenant_mobile FROM rental_requests pv JOIN properties p ON p.id = pv.property_id JOIN users u ON u.id = pv.tenant_id WHERE pv.request_type = 'visit' AND p.owner_id = ? ORDER BY pv.visit_date DESC");
 $stmt->execute([$uid]);
 $list = $stmt->fetchAll();
 

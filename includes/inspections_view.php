@@ -29,9 +29,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
                 'estimated_repair_cost' => (float)($_POST['cost'][$idx] ?? 0),
             ];
         }
-        $pdo->prepare('INSERT INTO property_inspections (agreement_id, property_id, inspection_type, conducted_by, inspector_role, inspection_date, summary_notes, deduction_amount, deduction_notes, items_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$agrId, $agr['property_id'], $type, $uid, $dashSection, $date, $notes, $deductAmt, $deductNotes, json_encode($itemsData, JSON_UNESCAPED_UNICODE)]);
-        $inspId = (int)$pdo->lastInsertId();
+        $curInsps = json_decode($agr['inspections_json'] ?? '[]', true) ?: [];
+        $inspId = ($agrId * 1000) + count($curInsps) + 1;
+        $curInsps[] = [
+            'id' => $inspId,
+            'inspection_type' => $type,
+            'conducted_by' => $uid,
+            'inspector_role' => $dashSection,
+            'inspection_date' => $date,
+            'summary_notes' => $notes,
+            'deduction_amount' => $deductAmt,
+            'deduction_notes' => $deductNotes,
+            'items' => $itemsData,
+        ];
+        $pdo->prepare('UPDATE rental_agreements SET inspections_json = ? WHERE id = ?')
+            ->execute([json_encode($curInsps, JSON_UNESCAPED_UNICODE), $agrId]);
 
         if (!empty($_FILES['photos']['name'][0])) {
             $imgStmt = $pdo->prepare("INSERT INTO media_documents (entity_type, entity_id, file_path) VALUES ('inspection', ?, ?)");
@@ -53,17 +65,33 @@ $agreements = $pdo->prepare("SELECT ra.id, ra.agreement_code, p.title AS propert
 $agreements->execute([$uid]);
 $agrList = $agreements->fetchAll();
 
-$inspections = $pdo->prepare("
-    SELECT pi.*, ra.agreement_code, p.title AS property_title, u.full_name AS inspector_name
-    FROM property_inspections pi
-    JOIN rental_agreements ra ON ra.id = pi.agreement_id
-    JOIN properties p ON p.id = pi.property_id
-    JOIN users u ON u.id = pi.conducted_by
-    WHERE $col = ?
-    ORDER BY pi.inspection_date DESC, pi.id DESC
+$inspectionsStmt = $pdo->prepare("
+    SELECT ra.id AS agreement_id, ra.agreement_code, ra.inspections_json, p.title AS property_title
+    FROM rental_agreements ra
+    JOIN properties p ON p.id = ra.property_id
+    WHERE $col = ? AND ra.inspections_json IS NOT NULL
+    ORDER BY ra.created_at DESC
 ");
-$inspections->execute([$uid]);
-$inspList = $inspections->fetchAll();
+$inspectionsStmt->execute([$uid]);
+$inspList = [];
+$userNamesCache = [];
+foreach ($inspectionsStmt->fetchAll() as $raRow) {
+    foreach (json_decode($raRow['inspections_json'] ?? '[]', true) ?: [] as $ins) {
+        $cUid = (int)($ins['conducted_by'] ?? 0);
+        if (!isset($userNamesCache[$cUid])) {
+            $uSt = $pdo->prepare('SELECT full_name FROM users WHERE id = ? LIMIT 1');
+            $uSt->execute([$cUid]);
+            $userNamesCache[$cUid] = $uSt->fetchColumn() ?: 'User';
+        }
+        $ins['agreement_id'] = $raRow['agreement_id'];
+        $ins['agreement_code'] = $raRow['agreement_code'];
+        $ins['property_title'] = $raRow['property_title'];
+        $ins['inspector_name'] = $userNamesCache[$cUid];
+        $ins['items_json'] = json_encode($ins['items'] ?? []);
+        $inspList[] = $ins;
+    }
+}
+usort($inspList, fn($a, $b) => strcmp(($b['inspection_date'] ?? ''), ($a['inspection_date'] ?? '')));
 
 $activeMenu = 'inspections';
 $pageTitle = 'Move-In & Move-Out Condition Logs – Smart Home';
@@ -124,10 +152,7 @@ require_once ROOT_PATH . '/includes/header.php';
     <h3>Security Deposit Settlement Calculator</h3>
     <?php
     $settleStmt = $pdo->prepare("
-        SELECT ra.id, ra.agreement_code, ra.security_deposit, p.title AS property_title,
-               (SELECT GROUP_CONCAT(pi2.items_json SEPARATOR '|||')
-                FROM property_inspections pi2
-                WHERE pi2.agreement_id = ra.id AND pi2.inspection_type = 'move_out') AS move_out_items_blob,
+        SELECT ra.id, ra.agreement_code, ra.security_deposit, ra.inspections_json, p.title AS property_title,
                COALESCE((SELECT SUM(rp.amount + rp.late_fee)
                          FROM rent_payments rp
                          WHERE rp.agreement_id = ra.id AND rp.status IN ('pending', 'overdue')), 0) AS unpaid_rent
@@ -143,9 +168,9 @@ require_once ROOT_PATH . '/includes/header.php';
       <?php foreach ($settlements as $stRow):
         $dep = (float)$stRow['security_deposit'];
         $rep = 0.0;
-        foreach (explode('|||', (string)($stRow['move_out_items_blob'] ?? '')) as $jStr) {
-            if (!$jStr) continue;
-            foreach (json_decode($jStr, true) ?: [] as $it) {
+        foreach (json_decode($stRow['inspections_json'] ?? '[]', true) ?: [] as $insObj) {
+            if (($insObj['inspection_type'] ?? '') !== 'move_out') continue;
+            foreach ($insObj['items'] ?? [] as $it) {
                 $rep += (float)($it['estimated_repair_cost'] ?? 0);
             }
         }

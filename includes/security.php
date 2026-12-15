@@ -130,7 +130,7 @@ function add_notification(PDO $pdo, int $userId, string $type, string $title, st
 function log_audit(PDO $pdo, ?int $adminId, string $action, ?string $targetType = null, ?int $targetId = null, ?string $details = null): void
 {
     try {
-        $stmt = $pdo->prepare("INSERT INTO security_audit_logs (event_type, actor_id, action_or_status, target_type, target_id, details, ip_address) VALUES ('admin_action', ?, ?, ?, ?, ?, ?)");
+        $stmt = $pdo->prepare("INSERT INTO activity_logs (log_domain, event_type, actor_id, action_or_status, target_type, target_id, details, ip_address) VALUES ('security', 'admin_action', ?, ?, ?, ?, ?, ?)");
         $stmt->execute([$adminId, $action, $targetType, $targetId, $details, get_client_ip()]);
     } catch (Throwable $e) {
         error_log('Audit log error: ' . $e->getMessage());
@@ -232,7 +232,7 @@ function accept_completed_service(PDO $pdo, array $comp): array
 function get_system_setting(PDO $pdo, string $key, string $default = ''): string
 {
     try {
-        $stmt = $pdo->prepare('SELECT setting_value FROM system_settings WHERE setting_key = ? LIMIT 1');
+        $stmt = $pdo->prepare("SELECT config_value FROM app_configs WHERE config_type = 'setting' AND config_key = ? LIMIT 1");
         $stmt->execute([$key]);
         $val = $stmt->fetchColumn();
         return ($val !== false && $val !== null) ? (string)$val : $default;
@@ -255,12 +255,12 @@ function send_property_taken_messages(
         return;
     }
 
-    $cStmt = $pdo->prepare('SELECT id, is_blocked FROM conversations WHERE property_id = ? AND tenant_id = ? LIMIT 1');
+    $cStmt = $pdo->prepare("SELECT id, is_blocked FROM messages WHERE msg_type = 'thread' AND property_id = ? AND receiver_id = ? LIMIT 1");
     $cStmt->execute([$propertyId, $tenantId]);
     $conv = $cStmt->fetch();
 
     if (!$conv) {
-        $pdo->prepare('INSERT INTO conversations (property_id, owner_id, tenant_id, last_message_at) VALUES (?, ?, ?, NOW())')
+        $pdo->prepare("INSERT INTO messages (msg_type, property_id, sender_id, receiver_id, message_text, replied_at) VALUES ('thread', ?, ?, ?, 'THREAD', NOW())")
             ->execute([$propertyId, $ownerId, $tenantId]);
         $convId = (int)$pdo->lastInsertId();
         $isBlocked = 0;
@@ -270,7 +270,7 @@ function send_property_taken_messages(
     }
 
     $marker = $agreementCode !== '' ? $agreementCode : $propertyTitle;
-    $dupChk = $pdo->prepare('SELECT id FROM messages WHERE conversation_id = ? AND message_text LIKE ? LIMIT 1');
+    $dupChk = $pdo->prepare("SELECT id FROM messages WHERE msg_type = 'chat' AND conversation_id = ? AND message_text LIKE ? LIMIT 1");
     $dupChk->execute([$convId, '[Auto-Message]%' . $marker . '%']);
     if ($dupChk->fetch()) {
         return;
@@ -283,10 +283,10 @@ function send_property_taken_messages(
     $msgToOwner  = "[Auto-Message] Property \"{$propertyTitle}\" has been taken ({$statusLabel}){$refPart}.{$movePart} Tenancy confirmation has been sent to the tenant.";
 
     if ($isBlocked === 0) {
-        $insMsg = $pdo->prepare('INSERT INTO messages (conversation_id, sender_id, message_text) VALUES (?, ?, ?)');
+        $insMsg = $pdo->prepare("INSERT INTO messages (msg_type, conversation_id, sender_id, message_text) VALUES ('chat', ?, ?, ?)");
         $insMsg->execute([$convId, $ownerId, $msgToTenant]);
         $insMsg->execute([$convId, $tenantId, $msgToOwner]);
-        $pdo->prepare('UPDATE conversations SET last_message_at = NOW() WHERE id = ?')->execute([$convId]);
+        $pdo->prepare("UPDATE messages SET replied_at = NOW() WHERE id = ? AND msg_type = 'thread'")->execute([$convId]);
     }
 
     add_notification(

@@ -17,12 +17,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $notes = trim($_POST['visitor_notes'] ?? '');
 
         // Overlap check for confirmed visits
-        $ov = $pdo->prepare("SELECT id FROM property_visits WHERE property_id = ? AND visit_date = ? AND time_slot = ? AND status = 'approved' LIMIT 1");
+        $ov = $pdo->prepare("SELECT id FROM rental_requests WHERE request_type = 'visit' AND property_id = ? AND visit_date = ? AND time_slot = ? AND status = 'approved' LIMIT 1");
         $ov->execute([$pid, $vDate, $slot]);
         if ($ov->fetch()) {
             flash_set('danger', 'This time slot is already booked. Please choose another slot.');
         } else {
-            $pdo->prepare('INSERT INTO property_visits (property_id, tenant_id, visit_date, time_slot, visitor_notes) VALUES (?, ?, ?, ?, ?)')
+            $pdo->prepare("INSERT INTO rental_requests (request_type, property_id, tenant_id, visit_date, time_slot, visitor_notes) VALUES ('visit', ?, ?, ?, ?, ?)")
                 ->execute([$pid, $uid, $vDate, $slot, $notes]);
             $oStmt = $pdo->prepare('SELECT owner_id, title FROM properties WHERE id = ?');
             $oStmt->execute([$pid]);
@@ -36,14 +36,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'cancel_visit') {
         $vid = (int)($_POST['visit_id'] ?? 0);
-        $pdo->prepare("UPDATE property_visits SET status = 'cancelled' WHERE id = ? AND tenant_id = ?")->execute([$vid, $uid]);
+        $pdo->prepare("UPDATE rental_requests SET status = 'cancelled' WHERE id = ? AND request_type = 'visit' AND tenant_id = ?")->execute([$vid, $uid]);
         flash_set('info', 'Visit cancelled.');
         redirect('tenant/visits.php');
     }
 
     if ($action === 'submit_feedback') {
         $vid = (int)($_POST['visit_id'] ?? 0);
-        $pdo->prepare('UPDATE property_visits SET visit_feedback = ?, rating = ? WHERE id = ? AND tenant_id = ?')
+        $pdo->prepare("UPDATE rental_requests SET visit_feedback = ?, rating = ? WHERE id = ? AND request_type = 'visit' AND tenant_id = ?")
             ->execute([trim($_POST['visit_feedback'] ?? ''), (int)($_POST['rating'] ?? 5), $vid, $uid]);
         flash_set('success', 'Visit feedback recorded.');
         redirect('tenant/visits.php');
@@ -54,7 +54,7 @@ $props = $pdo->query("SELECT id, title, district, visiting_hours FROM properties
 
 $searchQ = trim($_GET['q'] ?? '');
 $statusFilter = trim($_GET['status_filter'] ?? '');
-$vSql = "SELECT pv.*, p.title AS property_title, p.district, p.locality, p.lifecycle_status, (SELECT COUNT(*) FROM rental_agreements ra WHERE ra.property_id = p.id AND ra.status IN ('active','notice_period')) AS active_agr_cnt FROM property_visits pv JOIN properties p ON p.id = pv.property_id WHERE pv.tenant_id = ?";
+$vSql = "SELECT pv.*, p.title AS property_title, p.district, p.locality, p.lifecycle_status, (SELECT COUNT(*) FROM rental_agreements ra WHERE ra.property_id = p.id AND ra.status IN ('active','notice_period')) AS active_agr_cnt FROM rental_requests pv JOIN properties p ON p.id = pv.property_id WHERE pv.request_type = 'visit' AND pv.tenant_id = ?";
 $vParams = [$uid];
 if ($searchQ !== '') {
     $vSql .= ' AND (p.title LIKE ? OR p.district LIKE ? OR p.locality LIKE ?)';
@@ -147,7 +147,7 @@ require_once ROOT_PATH . '/includes/header.php';
                   <td>
                     <?php if (in_array($v['status'], ['approved', 'completed'], true)):
                       $isTaken = in_array($v['lifecycle_status'], ['OCCUPIED', 'SOLD_OUT'], true) || (int)$v['active_agr_cnt'] > 0;
-                      $appChk = $pdo->prepare("SELECT status FROM rental_applications WHERE property_id = ? AND tenant_id = ? AND status IN ('pending','approved') LIMIT 1");
+                      $appChk = $pdo->prepare("SELECT status FROM rental_requests WHERE request_type = 'application' AND property_id = ? AND tenant_id = ? AND status IN ('pending','approved') LIMIT 1");
                       $appChk->execute([$v['property_id'], $uid]);
                       $existingAppStatus = $appChk->fetchColumn();
                     ?>

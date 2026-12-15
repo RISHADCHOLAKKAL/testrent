@@ -21,7 +21,7 @@ $isAlreadyTaken = in_array($prop['lifecycle_status'], ['OCCUPIED', 'SOLD_OUT'], 
 
 if (!$isAlreadyTaken) {
     // Require an approved or completed visit for this property
-    $vStmt = $pdo->prepare("SELECT * FROM property_visits WHERE property_id = ? AND tenant_id = ? AND status IN ('approved', 'completed') ORDER BY id DESC LIMIT 1");
+    $vStmt = $pdo->prepare("SELECT * FROM rental_requests WHERE request_type = 'visit' AND property_id = ? AND tenant_id = ? AND status IN ('approved', 'completed') ORDER BY id DESC LIMIT 1");
     $vStmt->execute([$pid, $uid]);
     $approvedVisit = $vStmt->fetch();
 
@@ -32,7 +32,7 @@ if (!$isAlreadyTaken) {
     $visitId = (int)$approvedVisit['id'];
 
     // Prevent duplicate pending or approved applications
-    $dupApp = $pdo->prepare("SELECT id, status FROM rental_applications WHERE property_id = ? AND tenant_id = ? AND status IN ('pending', 'approved') LIMIT 1");
+    $dupApp = $pdo->prepare("SELECT id, status FROM rental_requests WHERE request_type = 'application' AND property_id = ? AND tenant_id = ? AND status IN ('pending', 'approved') LIMIT 1");
     $dupApp->execute([$pid, $uid]);
     if ($ex = $dupApp->fetch()) {
         flash_set('info', 'You already have an active (' . $ex['status'] . ') application for this property.');
@@ -63,8 +63,8 @@ if (!$isAlreadyTaken) {
     }
 
     $pdo->prepare('
-        INSERT INTO rental_applications (property_id, tenant_id, visit_id, employment_info, monthly_income, occupants_count, family_or_roommate_details, expected_move_in_date, rental_duration_months, id_document_path, supporting_doc_path, message_to_owner, additional_info)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO rental_requests (request_type, property_id, tenant_id, visit_id, employment_info, monthly_income, occupants_count, family_or_roommate_details, expected_move_in_date, rental_duration_months, id_document_path, supporting_doc_path, message_to_owner, additional_info)
+        VALUES ("application", ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ')->execute([$pid, $uid, $visitId, $emp, $income, $occ, $fam, $moveIn, $duration, $idDocPath, $supPath, $msg, $addInfo]);
 
         add_notification($pdo, (int)$prop['owner_id'], 'application', 'New Rental Application', $user['full_name'] . ' applied for ' . $prop['title'] . ' (Visit #' . $visitId . ')', 'owner/applications.php');

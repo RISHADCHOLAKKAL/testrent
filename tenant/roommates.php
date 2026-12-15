@@ -14,7 +14,7 @@ if ($agr && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $agrId = (int)$agr['id'];
 
     if ($action === 'add_roommate') {
-        $pdo->prepare('INSERT INTO roommates (agreement_id, name, email, phone, rent_share_percent) VALUES (?, ?, ?, ?, ?)')
+        $pdo->prepare("INSERT INTO roommate_ledger (entry_type, agreement_id, name_or_title, email, phone, rent_share_percent) VALUES ('member', ?, ?, ?, ?, ?)")
             ->execute([$agrId, trim($_POST['name']), trim($_POST['email'] ?? ''), trim($_POST['phone'] ?? ''), (float)($_POST['share_percent'] ?? 50)]);
         flash_set('success', 'Roommate added.');
     } elseif ($action === 'add_expense') {
@@ -24,11 +24,11 @@ if ($agr && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $total = (float)($_POST['total_amount'] ?? 0);
         $splitMode = $_POST['split_mode'] ?? 'equal';
 
-        $rmStmt = $pdo->prepare('SELECT * FROM roommates WHERE agreement_id = ?');
+        $rmStmt = $pdo->prepare("SELECT * FROM roommate_ledger WHERE agreement_id = ? AND entry_type = 'member'");
         $rmStmt->execute([$agrId]);
         $rms = $rmStmt->fetchAll();
         if ($rms && $total > 0) {
-            $ins = $pdo->prepare('INSERT INTO roommate_expenses (agreement_id, roommate_id, expense_title, category, billing_month, total_amount, share_amount) VALUES (?, ?, ?, ?, ?, ?, ?)');
+            $ins = $pdo->prepare("INSERT INTO roommate_ledger (entry_type, agreement_id, roommate_id, name_or_title, category, billing_month, total_amount, share_amount) VALUES ('expense', ?, ?, ?, ?, ?, ?, ?)");
             foreach ($rms as $r) {
                 $share = ($splitMode === 'percent') ? round($total * ((float)$r['rent_share_percent'] / 100), 2) : round($total / count($rms), 2);
                 $ins->execute([$agrId, $r['id'], $title, $cat, $month, $total, $share]);
@@ -37,7 +37,7 @@ if ($agr && $_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($action === 'mark_paid') {
         $eid = (int)($_POST['expense_id'] ?? 0);
-        $pdo->prepare('UPDATE roommate_expenses SET is_paid = 1, paid_at = NOW() WHERE id = ? AND agreement_id = ?')->execute([$eid, $agrId]);
+        $pdo->prepare("UPDATE roommate_ledger SET is_paid = 1, paid_at = NOW() WHERE id = ? AND agreement_id = ? AND entry_type = 'expense'")->execute([$eid, $agrId]);
         flash_set('success', 'Marked as paid.');
     }
     redirect('tenant/roommates.php');
@@ -47,15 +47,15 @@ $roommates = [];
 $expenses = [];
 $summary = [];
 if ($agr) {
-    $rStmt = $pdo->prepare('SELECT * FROM roommates WHERE agreement_id = ?');
+    $rStmt = $pdo->prepare("SELECT id, agreement_id, name_or_title AS name, email, phone, rent_share_percent, created_at FROM roommate_ledger WHERE agreement_id = ? AND entry_type = 'member'");
     $rStmt->execute([$agr['id']]);
     $roommates = $rStmt->fetchAll();
 
-    $eStmt = $pdo->prepare('SELECT re.*, r.name AS roommate_name FROM roommate_expenses re JOIN roommates r ON r.id = re.roommate_id WHERE re.agreement_id = ? ORDER BY re.billing_month DESC, re.id DESC');
+    $eStmt = $pdo->prepare("SELECT re.*, re.name_or_title AS expense_title, r.name_or_title AS roommate_name FROM roommate_ledger re JOIN roommate_ledger r ON r.id = re.roommate_id AND r.entry_type = 'member' WHERE re.agreement_id = ? AND re.entry_type = 'expense' ORDER BY re.billing_month DESC, re.id DESC");
     $eStmt->execute([$agr['id']]);
     $expenses = $eStmt->fetchAll();
 
-    $sStmt = $pdo->prepare('SELECT r.name, SUM(CASE WHEN re.is_paid=1 THEN re.share_amount ELSE 0 END) AS paid_amt, SUM(CASE WHEN re.is_paid=0 THEN re.share_amount ELSE 0 END) AS pending_amt FROM roommates r LEFT JOIN roommate_expenses re ON re.roommate_id = r.id WHERE r.agreement_id = ? GROUP BY r.id');
+    $sStmt = $pdo->prepare("SELECT r.name_or_title AS name, SUM(CASE WHEN re.is_paid=1 THEN re.share_amount ELSE 0 END) AS paid_amt, SUM(CASE WHEN re.is_paid=0 THEN re.share_amount ELSE 0 END) AS pending_amt FROM roommate_ledger r LEFT JOIN roommate_ledger re ON re.roommate_id = r.id AND re.entry_type = 'expense' WHERE r.agreement_id = ? AND r.entry_type = 'member' GROUP BY r.id");
     $sStmt->execute([$agr['id']]);
     $summary = $sStmt->fetchAll();
 }

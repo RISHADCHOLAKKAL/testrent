@@ -26,9 +26,9 @@ if ($user) {
 
     $rv = $pdo->prepare("
         SELECT DISTINCT p.id, p.title, p.district, p.monthly_rent
-        FROM analytics_logs pv
+        FROM activity_logs pv
         JOIN properties p ON p.id = pv.property_id
-        WHERE pv.event_type = 'property_view' AND pv.user_id = ?
+        WHERE pv.log_domain = 'analytics' AND pv.event_type = 'property_view' AND pv.actor_id = ?
         ORDER BY pv.created_at DESC LIMIT 4
     ");
     $rv->execute([$user['id']]);

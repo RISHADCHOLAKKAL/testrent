@@ -11,7 +11,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $decision = $_POST['decision'] ?? '';
     $remarks = trim($_POST['owner_remarks'] ?? '');
 
-    $stmt = $pdo->prepare('SELECT ra.*, p.owner_id, p.title, p.listing_type, p.monthly_rent, p.advance_amount, p.lifecycle_status, p.property_rules FROM rental_applications ra JOIN properties p ON p.id = ra.property_id WHERE ra.id = ? AND p.owner_id = ? LIMIT 1');
+    $stmt = $pdo->prepare("SELECT ra.*, ra.owner_notes AS owner_remarks, p.owner_id, p.title, p.listing_type, p.monthly_rent, p.advance_amount, p.lifecycle_status, p.property_rules FROM rental_requests ra JOIN properties p ON p.id = ra.property_id WHERE ra.id = ? AND ra.request_type = 'application' AND p.owner_id = ? LIMIT 1");
     $stmt->execute([$appId, $uid]);
     $app = $stmt->fetch();
 
@@ -28,8 +28,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $pdo->beginTransaction();
             try {
-                $pdo->prepare("UPDATE rental_applications SET status = 'approved', owner_remarks = ? WHERE id = ?")->execute([$remarks, $appId]);
-                $pdo->prepare("UPDATE rental_applications SET status = 'rejected', owner_remarks = 'Another application was approved' WHERE property_id = ? AND id != ? AND status = 'pending'")->execute([$app['property_id'], $appId]);
+                $pdo->prepare("UPDATE rental_requests SET status = 'approved', owner_notes = ? WHERE id = ? AND request_type = 'application'")->execute([$remarks, $appId]);
+                $pdo->prepare("UPDATE rental_requests SET status = 'rejected', owner_notes = 'Another application was approved' WHERE request_type = 'application' AND property_id = ? AND id != ? AND status = 'pending'")->execute([$app['property_id'], $appId]);
 
                 $newPropStatus = ($app['listing_type'] === 'sale') ? 'SOLD_OUT' : 'OCCUPIED';
                 $pdo->prepare('UPDATE properties SET lifecycle_status = ? WHERE id = ?')->execute([$newPropStatus, $app['property_id']]);
@@ -73,7 +73,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash_set('danger', 'Error approving application: ' . $e->getMessage());
             }
         } else {
-            $pdo->prepare('UPDATE rental_applications SET status = ?, owner_remarks = ? WHERE id = ?')->execute([$decision, $remarks, $appId]);
+            $pdo->prepare("UPDATE rental_requests SET status = ?, owner_notes = ? WHERE id = ? AND request_type = 'application'")->execute([$decision, $remarks, $appId]);
             add_notification($pdo, (int)$app['tenant_id'], 'application', 'Application Update', 'Your application for ' . $app['title'] . ' status: ' . $decision, 'tenant/applications.php');
             flash_set('info', 'Application updated.');
         }
@@ -84,7 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 redirect('public/rental_flow.php?portal=owner#sec-applications');
 
-$stmt = $pdo->prepare('SELECT ra.*, p.title AS property_title, u.full_name AS tenant_name, u.email AS tenant_email FROM rental_applications ra JOIN properties p ON p.id = ra.property_id JOIN users u ON u.id = ra.tenant_id WHERE p.owner_id = ? ORDER BY ra.created_at DESC');
+$stmt = $pdo->prepare("SELECT ra.*, ra.owner_notes AS owner_remarks, p.title AS property_title, u.full_name AS tenant_name, u.email AS tenant_email FROM rental_requests ra JOIN properties p ON p.id = ra.property_id JOIN users u ON u.id = ra.tenant_id WHERE ra.request_type = 'application' AND p.owner_id = ? ORDER BY ra.created_at DESC");
 $stmt->execute([$uid]);
 $apps = $stmt->fetchAll();
 

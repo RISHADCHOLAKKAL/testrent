@@ -6,7 +6,7 @@ $pdo = getDB();
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_settings') {
     require_csrf();
     foreach ($_POST['settings'] ?? [] as $k => $v) {
-        $pdo->prepare('INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)')
+        $pdo->prepare("INSERT INTO app_configs (config_type, config_key, config_value) VALUES ('setting', ?, ?) ON DUPLICATE KEY UPDATE config_value = VALUES(config_value)")
             ->execute([$k, trim($v)]);
     }
     log_audit($pdo, (int)$admin['id'], 'settings_updated', 'system', 0, 'System settings updated');
@@ -14,10 +14,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
     redirect('admin/audit_logs.php');
 }
 
-$settings = $pdo->query('SELECT * FROM system_settings ORDER BY setting_key ASC')->fetchAll();
+$settings = $pdo->query("SELECT id, config_key AS setting_key, config_value AS setting_value, updated_at FROM app_configs WHERE config_type = 'setting' ORDER BY config_key ASC")->fetchAll();
 $autoMsgEnabled = get_system_setting($pdo, 'auto_message_on_property_taken', '1');
-$audits = $pdo->query("SELECT al.*, al.action_or_status AS action, u.full_name AS admin_name FROM security_audit_logs al LEFT JOIN users u ON u.id = al.actor_id WHERE al.event_type = 'admin_action' ORDER BY al.created_at DESC LIMIT 30")->fetchAll();
-$mlLogs = $pdo->query("SELECT *, predicted_value AS predicted_rent FROM analytics_logs WHERE event_type = 'rent_prediction' ORDER BY created_at DESC LIMIT 15")->fetchAll();
+$audits = $pdo->query("SELECT al.*, al.action_or_status AS action, u.full_name AS admin_name FROM activity_logs al LEFT JOIN users u ON u.id = al.actor_id WHERE al.log_domain = 'security' AND al.event_type = 'admin_action' ORDER BY al.created_at DESC LIMIT 30")->fetchAll();
+$mlLogs = $pdo->query("SELECT *, actor_id AS user_id, predicted_value AS predicted_rent FROM activity_logs WHERE log_domain = 'analytics' AND event_type = 'rent_prediction' ORDER BY created_at DESC LIMIT 15")->fetchAll();
 
 $dashSection = 'admin';
 $activeMenu = 'audit';

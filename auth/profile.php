@@ -60,7 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'revoke_session') {
         $sid = (int)($_POST['session_row_id'] ?? 0);
-        $pdo->prepare('UPDATE user_sessions SET is_revoked = 1 WHERE id = ? AND user_id = ?')->execute([$sid, $uid]);
+        $pdo->prepare("UPDATE activity_logs SET is_revoked = 1 WHERE id = ? AND log_domain = 'session' AND actor_id = ?")->execute([$sid, $uid]);
         flash_set('info', 'Session revoked.');
         redirect('auth/profile.php');
     }

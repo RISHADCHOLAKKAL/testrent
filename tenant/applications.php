@@ -9,7 +9,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'reply
     $appId = (int)($_POST['app_id'] ?? 0);
     $reply = trim($_POST['tenant_reply'] ?? '');
 
-    $chk = $pdo->prepare("SELECT ra.*, p.owner_id, p.title FROM rental_applications ra JOIN properties p ON p.id = ra.property_id WHERE ra.id = ? AND ra.tenant_id = ? AND ra.status = 'info_requested' LIMIT 1");
+    $chk = $pdo->prepare("SELECT ra.*, p.owner_id, p.title FROM rental_requests ra JOIN properties p ON p.id = ra.property_id WHERE ra.id = ? AND ra.request_type = 'application' AND ra.tenant_id = ? AND ra.status = 'info_requested' LIMIT 1");
     $chk->execute([$appId, $uid]);
     if (($app = $chk->fetch()) && $reply !== '') {
         $supPath = $app['supporting_doc_path'];
@@ -18,7 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'reply
             if ($up['ok']) $supPath = $up['path'];
         }
         $updatedInfo = trim(($app['additional_info'] ? $app['additional_info'] . "\n" : '') . '[Tenant Reply ' . date('Y-m-d H:i') . ']: ' . $reply);
-        $pdo->prepare("UPDATE rental_applications SET additional_info = ?, supporting_doc_path = ?, status = 'pending' WHERE id = ?")
+        $pdo->prepare("UPDATE rental_requests SET additional_info = ?, supporting_doc_path = ?, status = 'pending' WHERE id = ? AND request_type = 'application'")
             ->execute([$updatedInfo, $supPath, $appId]);
         add_notification($pdo, (int)$app['owner_id'], 'application', 'Tenant Replied to Info Request', $user['full_name'] . ' replied on ' . $app['title'] . ': ' . mb_substr($reply, 0, 60), 'owner/applications.php');
         flash_set('success', 'Your reply has been sent to the owner for review.');
@@ -29,7 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'reply
 
 redirect('public/rental_flow.php?portal=tenant#sec-applications');
 
-$stmt = $pdo->prepare('SELECT ra.*, p.title AS property_title, p.monthly_rent, p.district FROM rental_applications ra JOIN properties p ON p.id = ra.property_id WHERE ra.tenant_id = ? ORDER BY ra.created_at DESC');
+$stmt = $pdo->prepare("SELECT ra.*, ra.owner_notes AS owner_remarks, p.title AS property_title, p.monthly_rent, p.district FROM rental_requests ra JOIN properties p ON p.id = ra.property_id WHERE ra.request_type = 'application' AND ra.tenant_id = ? ORDER BY ra.created_at DESC");
 $stmt->execute([$uid]);
 $apps = $stmt->fetchAll();
 

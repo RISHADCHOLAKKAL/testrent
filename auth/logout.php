@@ -3,7 +3,7 @@ require_once __DIR__ . '/../config/config.php';
 
 if (is_logged_in()) {
     $pdo = getDB();
-    $pdo->prepare('UPDATE user_sessions SET is_revoked = 1 WHERE session_id = ?')->execute([session_id()]);
+    $pdo->prepare("UPDATE activity_logs SET is_revoked = 1 WHERE log_domain = 'session' AND session_id = ?")->execute([session_id()]);
 }
 
 $_SESSION = [];

@@ -37,7 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // Log view
 $pdo->prepare('UPDATE properties SET views_count = views_count + 1 WHERE id = ?')->execute([$id]);
-$pdo->prepare("INSERT INTO analytics_logs (event_type, property_id, user_id, ip_address) VALUES ('property_view', ?, ?, ?)")->execute([$id, $user['id'] ?? null, get_client_ip()]);
+$pdo->prepare("INSERT INTO activity_logs (log_domain, event_type, property_id, actor_id, ip_address) VALUES ('analytics', 'property_view', ?, ?, ?)")->execute([$id, $user['id'] ?? null, get_client_ip()]);
 
 $images = $pdo->prepare("SELECT id, entity_id AS property_id, file_path AS image_path, title AS caption, is_primary, created_at FROM media_documents WHERE entity_type = 'property' AND entity_id = ? ORDER BY is_primary DESC, id ASC");
 $images->execute([$id]);
@@ -47,7 +47,7 @@ $amIds = json_decode($prop['amenities_json'] ?? '[]', true);
 $amenityList = [];
 if (is_array($amIds) && $amIds) {
     $amPh = implode(',', array_fill(0, count($amIds), '?'));
-    $amStmt = $pdo->prepare("SELECT * FROM lookup_categories WHERE group_type = 'amenity' AND id IN ($amPh)");
+    $amStmt = $pdo->prepare("SELECT id, config_key AS name, icon, category_group FROM app_configs WHERE config_type = 'amenity' AND id IN ($amPh)");
     $amStmt->execute(array_map('intval', $amIds));
     $amenityList = $amStmt->fetchAll();
 }

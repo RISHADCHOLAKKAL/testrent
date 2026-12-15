@@ -109,7 +109,7 @@ $myProps = $pdo->prepare('SELECT id, title FROM properties WHERE owner_id = ?');
 $myProps->execute([$uid]);
 $props = $myProps->fetchAll();
 
-$cats = $pdo->query("SELECT name FROM lookup_categories WHERE group_type = 'service_category' AND is_active = 1 ORDER BY name ASC")->fetchAll(PDO::FETCH_COLUMN);
+$cats = $pdo->query("SELECT config_key FROM app_configs WHERE config_type = 'service_category' AND is_active = 1 ORDER BY config_key ASC")->fetchAll(PDO::FETCH_COLUMN);
 $activeProviders = $pdo->query("SELECT id, name, category, district, locality, phone, user_id FROM service_providers WHERE approval_status = 'approved' AND is_active = 1 ORDER BY user_id IS NOT NULL DESC, category ASC, name ASC")->fetchAll();
 
 $ticketsStmt = $pdo->prepare("SELECT mt.*, mt.ticket_code AS ticket_number, mt.requester_id AS tenant_id, mt.image_path AS photo_path, mt.job_status AS status, mt.review_text AS tenant_feedback, mt.rating AS tenant_rating, p.title AS property_title, u.full_name AS tenant_name FROM service_tickets mt JOIN properties p ON p.id = mt.property_id JOIN users u ON u.id = mt.requester_id WHERE mt.ticket_source = 'tenant_maintenance' AND p.owner_id = ? ORDER BY mt.is_emergency DESC, mt.created_at DESC");

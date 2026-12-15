@@ -15,7 +15,7 @@ $uid = (int)$user['id'];
 try {
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $convId = (int)($_GET['conv_id'] ?? 0);
-        $cStmt = $pdo->prepare('SELECT * FROM conversations WHERE id = ? AND (owner_id = ? OR tenant_id = ?) LIMIT 1');
+        $cStmt = $pdo->prepare("SELECT id, property_id, sender_id AS owner_id, receiver_id AS tenant_id, is_blocked FROM messages WHERE id = ? AND msg_type = 'thread' AND (sender_id = ? OR receiver_id = ?) LIMIT 1");
         $cStmt->execute([$convId, $uid, $uid]);
         $conv = $cStmt->fetch();
         if (!$conv) {
@@ -25,16 +25,16 @@ try {
         }
 
         // Mark incoming messages as read
-        $pdo->prepare('UPDATE messages SET is_read = 1 WHERE conversation_id = ? AND sender_id != ? AND is_read = 0')
+        $pdo->prepare("UPDATE messages SET is_read = 1 WHERE msg_type = 'chat' AND conversation_id = ? AND sender_id != ? AND is_read = 0")
             ->execute([$convId, $uid]);
 
-        $mStmt = $pdo->prepare('
+        $mStmt = $pdo->prepare("
             SELECT m.*, u.full_name AS sender_name, u.profile_photo AS sender_photo
             FROM messages m
             JOIN users u ON u.id = m.sender_id
-            WHERE m.conversation_id = ?
+            WHERE m.msg_type = 'chat' AND m.conversation_id = ?
             ORDER BY m.created_at ASC, m.id ASC
-        ');
+        ");
         $mStmt->execute([$convId]);
         $msgs = $mStmt->fetchAll();
         foreach ($msgs as &$m) {
@@ -65,7 +65,7 @@ try {
         $convId = (int)($_POST['conv_id'] ?? 0);
         $text = trim($_POST['message_text'] ?? '');
 
-        $cStmt = $pdo->prepare('SELECT * FROM conversations WHERE id = ? AND (owner_id = ? OR tenant_id = ?) LIMIT 1');
+        $cStmt = $pdo->prepare("SELECT id, property_id, sender_id AS owner_id, receiver_id AS tenant_id, is_blocked FROM messages WHERE id = ? AND msg_type = 'thread' AND (sender_id = ? OR receiver_id = ?) LIMIT 1");
         $cStmt->execute([$convId, $uid, $uid]);
         $conv = $cStmt->fetch();
         if (!$conv) {
@@ -99,9 +99,9 @@ try {
 
         $isSpam = (preg_match('/(lottery|crypto|whatsapp me at \+?\d{10,}|winner|click here)/i', $text)) ? 1 : 0;
 
-        $pdo->prepare('INSERT INTO messages (conversation_id, sender_id, message_text, attachment_path, is_flagged_spam) VALUES (?, ?, ?, ?, ?)')
+        $pdo->prepare("INSERT INTO messages (msg_type, conversation_id, sender_id, message_text, attachment_path, is_flagged_spam) VALUES ('chat', ?, ?, ?, ?, ?)")
             ->execute([$convId, $uid, $text ?: '[Attachment]', $attachPath, $isSpam]);
-        $pdo->prepare('UPDATE conversations SET last_message_at = NOW() WHERE id = ?')->execute([$convId]);
+        $pdo->prepare("UPDATE messages SET replied_at = NOW() WHERE id = ? AND msg_type = 'thread'")->execute([$convId]);
 
         $recipientId = ((int)$conv['owner_id'] === $uid) ? (int)$conv['tenant_id'] : (int)$conv['owner_id'];
         $link = ($recipientId === (int)$conv['owner_id']) ? 'owner/messages.php?conv_id=' . $convId : 'tenant/messages.php?conv_id=' . $convId;

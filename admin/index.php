@@ -26,7 +26,7 @@ $kpi = $pdo->query("
       (SELECT COUNT(*) FROM properties WHERE lifecycle_status='OCCUPIED') AS occ_props,
       (SELECT COUNT(*) FROM properties WHERE approval_status IN ('pending','flagged')) AS pending_props,
       (SELECT COUNT(*) FROM moderation_requests WHERE request_type='property_report' AND status='open') AS open_reports,
-      (SELECT COUNT(*) FROM rental_applications) AS total_apps,
+      (SELECT COUNT(*) FROM rental_requests WHERE request_type='application') AS total_apps,
       (SELECT COUNT(*) FROM service_tickets WHERE ticket_source='tenant_maintenance' AND job_status != 'Resolved') AS open_tickets,
       (SELECT COALESCE(SUM(amount),0) FROM rent_payments WHERE status='paid') AS total_rent_collected
 ")->fetch();
@@ -41,7 +41,7 @@ $typeStats = $pdo->query('SELECT property_type, COUNT(*) AS cnt FROM properties 
 $demandRows = $pdo->query("
     SELECT p.district, p.locality,
            SUM(p.views_count) AS total_views,
-           (SELECT COUNT(*) FROM analytics_logs sl WHERE sl.event_type = 'search' AND sl.district = p.district) AS search_hits,
+           (SELECT COUNT(*) FROM activity_logs sl WHERE sl.log_domain = 'analytics' AND sl.event_type = 'search' AND sl.district = p.district) AS search_hits,
            COUNT(p.id) AS supply_count
     FROM properties p
     GROUP BY p.district, p.locality

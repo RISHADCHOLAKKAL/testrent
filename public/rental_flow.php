@@ -33,7 +33,7 @@ $selectedPvId = 0;
 $eligibleVisitedProps = [];
 
 if ($isOwner) {
-    $appStmt = $pdo->prepare('SELECT ra.*, p.title AS property_title, p.monthly_rent, p.advance_amount, u.full_name AS tenant_name, u.email AS tenant_email FROM rental_applications ra JOIN properties p ON p.id = ra.property_id JOIN users u ON u.id = ra.tenant_id WHERE p.owner_id = ? ORDER BY FIELD(ra.status, "pending", "info_requested", "approved", "rejected"), ra.created_at DESC, ra.id DESC');
+    $appStmt = $pdo->prepare("SELECT ra.*, ra.owner_notes AS owner_remarks, p.title AS property_title, p.monthly_rent, p.advance_amount, u.full_name AS tenant_name, u.email AS tenant_email FROM rental_requests ra JOIN properties p ON p.id = ra.property_id JOIN users u ON u.id = ra.tenant_id WHERE ra.request_type = 'application' AND p.owner_id = ? ORDER BY FIELD(ra.status, \"pending\", \"info_requested\", \"approved\", \"rejected\"), ra.created_at DESC, ra.id DESC");
     $appStmt->execute([$uid]);
     $apps = $appStmt->fetchAll();
 
@@ -67,7 +67,7 @@ if ($isOwner) {
         FROM rental_agreements ra
         JOIN properties p ON p.id = ra.property_id
         JOIN users t ON t.id = ra.tenant_id
-        LEFT JOIN rental_applications app ON app.id = ra.application_id
+        LEFT JOIN rental_requests app ON app.id = ra.application_id AND app.request_type = 'application'
         WHERE ra.owner_id = ?
         ORDER BY FIELD(ra.status, 'active', 'notice_period', 'renewed', 'expired', 'terminated'), ra.created_at DESC, ra.id DESC
     ");
@@ -82,16 +82,16 @@ if ($isOwner) {
         }
     }
 } else {
-    $appStmt = $pdo->prepare('SELECT ra.*, p.title AS property_title, p.monthly_rent, p.district FROM rental_applications ra JOIN properties p ON p.id = ra.property_id WHERE ra.tenant_id = ? ORDER BY ra.created_at DESC, ra.id DESC');
+    $appStmt = $pdo->prepare("SELECT ra.*, ra.owner_notes AS owner_remarks, p.title AS property_title, p.monthly_rent, p.district FROM rental_requests ra JOIN properties p ON p.id = ra.property_id WHERE ra.request_type = 'application' AND ra.tenant_id = ? ORDER BY ra.created_at DESC, ra.id DESC");
     $appStmt->execute([$uid]);
     $apps = $appStmt->fetchAll();
 
     $eligVisitsStmt = $pdo->prepare("
         SELECT pv.id AS visit_id, pv.property_id, pv.visit_date, pv.time_slot, pv.status AS visit_status,
                p.title AS property_title, p.district, p.locality, p.monthly_rent
-        FROM property_visits pv
+        FROM rental_requests pv
         JOIN properties p ON p.id = pv.property_id
-        WHERE pv.tenant_id = ?
+        WHERE pv.request_type = 'visit' AND pv.tenant_id = ?
           AND pv.status IN ('approved', 'completed')
           AND p.lifecycle_status IN ('AVAILABLE', 'VISIT_SCHEDULED', 'AVAILABLE_SOON')
           AND NOT EXISTS (
@@ -100,14 +100,16 @@ if ($isOwner) {
                 AND ag.status IN ('active', 'notice_period')
           )
           AND NOT EXISTS (
-              SELECT 1 FROM rental_applications ra
-              WHERE ra.property_id = pv.property_id
+              SELECT 1 FROM rental_requests ra
+              WHERE ra.request_type = 'application'
+                AND ra.property_id = pv.property_id
                 AND ra.tenant_id = pv.tenant_id
                 AND ra.status IN ('pending', 'approved')
           )
           AND pv.id = (
-              SELECT MAX(pv2.id) FROM property_visits pv2
-              WHERE pv2.property_id = pv.property_id
+              SELECT MAX(pv2.id) FROM rental_requests pv2
+              WHERE pv2.request_type = 'visit'
+                AND pv2.property_id = pv.property_id
                 AND pv2.tenant_id = pv.tenant_id
                 AND pv2.status IN ('approved', 'completed')
           )

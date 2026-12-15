@@ -27,21 +27,18 @@ class TrustScore
         $overdueCnt = (int)($r['overdue_cnt'] ?? 0);
 
         // Move-out inspection damage check
-        $iStmt = $pdo->prepare("
-            SELECT pi.items_json
-            FROM property_inspections pi
-            JOIN rental_agreements ra ON ra.id = pi.agreement_id
-            WHERE ra.tenant_id = ? AND pi.inspection_type = 'move_out'
-        ");
+        $iStmt = $pdo->prepare("SELECT inspections_json FROM rental_agreements WHERE tenant_id = ? AND inspections_json IS NOT NULL");
         $iStmt->execute([$tenantId]);
         $inspTotal = 0;
         $damaged = 0;
         foreach ($iStmt->fetchAll() as $ir) {
-            $items = json_decode($ir['items_json'] ?? '[]', true) ?: [];
-            foreach ($items as $it) {
-                $inspTotal++;
-                if (in_array($it['condition_status'] ?? '', ['Damaged', 'Missing'], true)) {
-                    $damaged++;
+            foreach (json_decode($ir['inspections_json'] ?? '[]', true) ?: [] as $insObj) {
+                if (($insObj['inspection_type'] ?? '') !== 'move_out') continue;
+                foreach ($insObj['items'] ?? [] as $it) {
+                    $inspTotal++;
+                    if (in_array($it['condition_status'] ?? '', ['Damaged', 'Missing'], true)) {
+                        $damaged++;
+                    }
                 }
             }
         }

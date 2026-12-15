@@ -12,11 +12,11 @@ if ($dashSection === 'tenant' && !empty($_GET['start_property'])) {
     $pStmt->execute([$pid]);
     if ($prop = $pStmt->fetch()) {
         if ((int)$prop['owner_id'] !== $uid) {
-            $cChk = $pdo->prepare('SELECT id FROM conversations WHERE property_id = ? AND tenant_id = ? LIMIT 1');
+            $cChk = $pdo->prepare("SELECT id FROM messages WHERE msg_type = 'thread' AND property_id = ? AND receiver_id = ? LIMIT 1");
             $cChk->execute([$pid, $uid]);
             $cid = $cChk->fetchColumn();
             if (!$cid) {
-                $pdo->prepare('INSERT INTO conversations (property_id, owner_id, tenant_id, last_message_at) VALUES (?, ?, ?, NOW())')
+                $pdo->prepare("INSERT INTO messages (msg_type, property_id, sender_id, receiver_id, message_text, replied_at) VALUES ('thread', ?, ?, ?, 'THREAD', NOW())")
                     ->execute([$pid, $prop['owner_id'], $uid]);
                 $cid = $pdo->lastInsertId();
             }
@@ -28,21 +28,22 @@ if ($dashSection === 'tenant' && !empty($_GET['start_property'])) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'toggle_block') {
     require_csrf();
     $cid = (int)($_POST['conv_id'] ?? 0);
-    $pdo->prepare('UPDATE conversations SET is_blocked = IF(is_blocked=1, 0, 1), blocked_by = ? WHERE id = ? AND (owner_id = ? OR tenant_id = ?)')
+    $pdo->prepare("UPDATE messages SET is_blocked = IF(is_blocked=1, 0, 1), blocked_by = ? WHERE id = ? AND msg_type = 'thread' AND (sender_id = ? OR receiver_id = ?)")
         ->execute([$uid, $cid, $uid, $uid]);
     redirect($dashSection . '/messages.php?conv_id=' . $cid);
 }
 
-$col = ($dashSection === 'owner') ? 'c.owner_id' : 'c.tenant_id';
-$otherJoin = ($dashSection === 'owner') ? 'c.tenant_id' : 'c.owner_id';
+$col = ($dashSection === 'owner') ? 'c.sender_id' : 'c.receiver_id';
+$otherJoin = ($dashSection === 'owner') ? 'c.receiver_id' : 'c.sender_id';
 $threadsStmt = $pdo->prepare("
-    SELECT c.*, p.title AS property_title, u.full_name AS other_name, u.profile_photo AS other_photo,
-           (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id AND m.sender_id != ? AND m.is_read = 0) AS unread_count
-    FROM conversations c
+    SELECT c.id, c.property_id, c.sender_id AS owner_id, c.receiver_id AS tenant_id, c.is_blocked, c.blocked_by, c.replied_at AS last_message_at, c.created_at,
+           p.title AS property_title, u.full_name AS other_name, u.profile_photo AS other_photo,
+           (SELECT COUNT(*) FROM messages m WHERE m.msg_type = 'chat' AND m.conversation_id = c.id AND m.sender_id != ? AND m.is_read = 0) AS unread_count
+    FROM messages c
     JOIN properties p ON p.id = c.property_id
     JOIN users u ON u.id = $otherJoin
-    WHERE $col = ?
-    ORDER BY c.last_message_at DESC, c.created_at DESC
+    WHERE c.msg_type = 'thread' AND $col = ?
+    ORDER BY c.replied_at DESC, c.created_at DESC
 ");
 $threadsStmt->execute([$uid, $uid]);
 $threads = $threadsStmt->fetchAll();

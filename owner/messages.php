@@ -7,26 +7,26 @@ $uid = (int)$user['id'];
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'toggle_block') {
     require_csrf();
     $cid = (int)($_POST['conv_id'] ?? 0);
-    $pdo->prepare('UPDATE conversations SET is_blocked = IF(is_blocked=1, 0, 1), blocked_by = ? WHERE id = ? AND owner_id = ?')
+    $pdo->prepare("UPDATE messages SET is_blocked = IF(is_blocked=1, 0, 1), blocked_by = ? WHERE id = ? AND msg_type = 'thread' AND sender_id = ?")
         ->execute([$uid, $cid, $uid]);
     redirect('owner/messages.php?conv_id=' . $cid);
 }
 
 $threadsStmt = $pdo->prepare("
-    SELECT c.*,
+    SELECT c.id, c.property_id, c.sender_id AS owner_id, c.receiver_id AS tenant_id, c.is_blocked, c.blocked_by, c.replied_at AS last_message_at, c.created_at,
            p.title AS property_title,
            p.locality AS property_locality,
            p.district AS property_district,
            u.full_name AS other_name,
            u.profile_photo AS other_photo,
-           (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id AND m.sender_id != ? AND m.is_read = 0) AS unread_count,
-           (SELECT m2.message_text FROM messages m2 WHERE m2.conversation_id = c.id ORDER BY m2.created_at DESC, m2.id DESC LIMIT 1) AS last_message_text,
-           (SELECT m3.created_at FROM messages m3 WHERE m3.conversation_id = c.id ORDER BY m3.created_at DESC, m3.id DESC LIMIT 1) AS last_msg_time
-    FROM conversations c
+           (SELECT COUNT(*) FROM messages m WHERE m.msg_type = 'chat' AND m.conversation_id = c.id AND m.sender_id != ? AND m.is_read = 0) AS unread_count,
+           (SELECT m2.message_text FROM messages m2 WHERE m2.msg_type = 'chat' AND m2.conversation_id = c.id ORDER BY m2.created_at DESC, m2.id DESC LIMIT 1) AS last_message_text,
+           (SELECT m3.created_at FROM messages m3 WHERE m3.msg_type = 'chat' AND m3.conversation_id = c.id ORDER BY m3.created_at DESC, m3.id DESC LIMIT 1) AS last_msg_time
+    FROM messages c
     JOIN properties p ON p.id = c.property_id
-    JOIN users u ON u.id = c.tenant_id
-    WHERE c.owner_id = ?
-    ORDER BY c.last_message_at DESC, c.created_at DESC
+    JOIN users u ON u.id = c.receiver_id
+    WHERE c.msg_type = 'thread' AND c.sender_id = ?
+    ORDER BY c.replied_at DESC, c.created_at DESC
 ");
 $threadsStmt->execute([$uid, $uid]);
 $threads = $threadsStmt->fetchAll();

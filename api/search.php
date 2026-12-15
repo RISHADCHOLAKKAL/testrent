@@ -73,7 +73,7 @@ $whereSql = implode(' AND ', $where);
 // Log search for ML & Demand Analytics when filters are applied
 if ($district !== '' || $locality !== '' || $maxRent !== '' || $propType !== '') {
     try {
-        $pdo->prepare("INSERT INTO analytics_logs (event_type, user_id, district, locality, payload_json) VALUES ('search', ?, ?, ?, ?)")
+        $pdo->prepare("INSERT INTO activity_logs (log_domain, event_type, actor_id, district, locality, payload_json) VALUES ('analytics', 'search', ?, ?, ?, ?)")
             ->execute([
                 $user['id'] ?? null,
                 $district ?: null,

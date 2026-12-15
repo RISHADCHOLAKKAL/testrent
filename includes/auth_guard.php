@@ -31,7 +31,7 @@ function current_user(): ?array
 
     // Check if current session was revoked
     $sid = session_id();
-    $sStmt = $pdo->prepare('SELECT is_revoked FROM user_sessions WHERE session_id = ? AND user_id = ? LIMIT 1');
+    $sStmt = $pdo->prepare("SELECT is_revoked FROM activity_logs WHERE log_domain = 'session' AND session_id = ? AND actor_id = ? LIMIT 1");
     $sStmt->execute([$sid, $user['id']]);
     $sess = $sStmt->fetch();
     if ($sess && (int)$sess['is_revoked'] === 1) {
@@ -42,7 +42,7 @@ function current_user(): ?array
 
     // Update activity timestamp
     $pdo->prepare('UPDATE users SET last_active_at = NOW() WHERE id = ?')->execute([$user['id']]);
-    $pdo->prepare('UPDATE user_sessions SET last_activity = NOW() WHERE session_id = ?')->execute([$sid]);
+    $pdo->prepare("UPDATE activity_logs SET last_activity = NOW() WHERE log_domain = 'session' AND session_id = ?")->execute([$sid]);
 
     $cached = $user;
     return $cached;
